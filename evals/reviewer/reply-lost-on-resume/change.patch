@@ -1,0 +1,103 @@
+diff --git a/docs/PLAN.md b/docs/PLAN.md
+index 38c7965f..b1971b0d 100644
+--- a/docs/PLAN.md
++++ b/docs/PLAN.md
+@@ -128,7 +128,8 @@ runUntilRest:
+   to driver.log. Onboard tasks keep the commit they were cut from.
+ - Skipped stage: before running anything, a stage whose `sizes` exclude the task's size, that a conflict fix skips, whose
+   `skipWhen` holds, or whose `skipUnless` fails, appends a RunRecord of kind skipped (with skipReason, no log file) and advances to the next
+-  stage without its gate. note and pendingFeedback carry over to the next stage that runs. A conflict fix
++  stage without its gate. note and pendingFeedback carry over to the next stage that runs. A reply at a gate runs
++  the stage again without this check. A conflict fix
+   (task.conflictFix) skips the stages between onFail and the first command stage after it; a gate reply,
+   `resume --from` or a non-conflict failure ends it.
+ - Low-effort fix: a fail or conflict that goes back to onFail starts one for that stage, unless the stage's fixWith rules
+diff --git a/src/engine/driver-persona-group-gates.spec.ts b/src/engine/driver-persona-group-gates.spec.ts
+index 1a4103f0..f1393314 100644
+--- a/src/engine/driver-persona-group-gates.spec.ts
++++ b/src/engine/driver-persona-group-gates.spec.ts
+@@ -222,6 +222,20 @@ describe('a reply at the gate of a stage with several personas', () => {
+     expect(tasters(again).slice(3)).toEqual(['salt', 'heat', 'sour']);
+   });
+ 
++  it('runs the stage again in the same sessions although the task became too small for it', async () => {
++    const h = harness({ taste: { gate: 'human', ...NOT_WHEN_SMALL } });
++    const waiting = await waitingTask(h, { salt: { signals: ['SIZE: SMALL'] } });
++
++    h.app.reply(waiting.id, 'Less of everything.', 'cli');
++    h.runner.enqueue(...tasteRound());
++    const again = await h.drive(waiting.id);
++
++    expect(waiting.size).toEqual({ value: 'small', source: 'signal' });
++    expect(again).toMatchObject({ status: 'awaiting_gate', stage: 'taste' });
++    expect(tastings(again).map(run => run.kind)).not.toContain('skipped');
++    expect(resumed(h.runner.runs.slice(4))).toEqual(sessions(tastings(waiting)));
++  });
++
+   it('runs only the personas of the latest round, in the sessions of that round', async () => {
+     const h = harness({ taste: { gate: 'human' }, entries: { sour: NOT_WHEN_SMALL } });
+     const taskId = await secondRoundWithoutSour(h);
+diff --git a/src/engine/driver-sizing.spec.ts b/src/engine/driver-sizing.spec.ts
+index c766de20..431e1e3e 100644
+--- a/src/engine/driver-sizing.spec.ts
++++ b/src/engine/driver-sizing.spec.ts
+@@ -148,6 +148,32 @@ describe('TaskDriver sizes', { timeout: 60_000 }, () => {
+     expect(skipped(done)).toEqual(['approve', 'ask']);
+   });
+ 
++  it('a reply at the gate runs the stage again although its persona made the task too small for it', async () => {
++    const h = harness({
++      stages: [
++        { name: 'plan', description: 'Plan', persona: 'planner', gate: 'human', sizes: ['medium', 'large'] },
++        { name: 'build', description: 'Build', persona: 'builder' },
++      ],
++    });
++
++    const task = startedTask(h);
++    h.runner.enqueue({ turns: [{ text: 'A short plan.\nSIZE: SMALL' }] });
++    const waiting = await h.drive(task.id);
++
++    h.app.reply(task.id, 'Cover the error case.', 'cli');
++    h.runner.enqueue({ turns: [{ text: 'Covered.' }] });
++    const again = await h.drive(task.id);
++
++    expect(waiting).toMatchObject({ status: 'awaiting_gate', size: { value: 'small', source: 'signal' } });
++    expect(again).toMatchObject({ status: 'awaiting_gate', stage: 'plan' });
++    expect(executed(again)).toEqual(['plan', 'plan']);
++    expect(skipped(again)).toEqual([]);
++
++    const replied = h.runner.runs[1]?.request;
++    expect(replied?.resumeSessionId).toBe(waiting.runs[0]?.sessionId);
++    expect(replied?.firstMessage).toContain('Cover the error case.');
++  });
++
+   it('medium runs intake, plan, build, structure, review, pr, ci, merge, deploy, cleanup', async () => {
+     const h = harness();
+     const task = startedTask(h, 'Add flag', 'medium');
+diff --git a/src/engine/driver-stage-executor.ts b/src/engine/driver-stage-executor.ts
+index 7c5681f6..7a4329a6 100644
+--- a/src/engine/driver-stage-executor.ts
++++ b/src/engine/driver-stage-executor.ts
+@@ -83,7 +83,8 @@ export class StageExecutor {
+ 
+   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
+     try {
+-      const skipReason = stageSkipReason({ stage, task: run.record.state });
++      // A stage that waits at its gate was already chosen to run, even if its own run changed the task's size since.
++      const skipReason = run.revision === undefined ? stageSkipReason({ stage, task: run.record.state }) : undefined;
+       if (skipReason !== undefined) {
+         return this.skip(stage, run.record, skipReason);
+       }
+diff --git a/src/testing/tasting-workflow.ts b/src/testing/tasting-workflow.ts
+index 74a1c95e..851595d7 100644
+--- a/src/testing/tasting-workflow.ts
++++ b/src/testing/tasting-workflow.ts
+@@ -31,7 +31,7 @@ export interface TastingOptions {
+   /** Merged into each taster's persona file. */
+   personas?: Partial<Record<Taster, Partial<PersonaInput>>>;
+   /** Merged into the `taste` stage. */
+-  taste?: Pick<GroupStageInput, 'gate' | 'gateNote' | 'maxLoops'>;
++  taste?: Pick<GroupStageInput, 'gate' | 'gateNote' | 'maxLoops' | 'sizes'>;
+   /** Merged into the `serve` stage. */
+   serve?: Pick<StageInput, 'skipUnless'>;
+   vars?: WorkflowInput['vars'];

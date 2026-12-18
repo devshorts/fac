@@ -1,0 +1,302 @@
+diff --git a/.factory/factory.yaml b/.factory/factory.yaml
+index 86cde0c7..5550d169 100644
+--- a/.factory/factory.yaml
++++ b/.factory/factory.yaml
+@@ -166,7 +166,7 @@ stages:
+     maxLoops: 1
+ 
+   - name: pr
+-    description: Rebase onto the base branch, push the branch, and open a pull request if none exists
++    description: Rebase onto the base branch, push the branch, and open a pull request if none is open
+     onFail: build
+     maxLoops: 1
+     run: |
+@@ -209,7 +209,10 @@ stages:
+         exit 1
+       fi
+       eval "$FAC_CLI"' git -- push --force-with-lease --set-upstream origin "$FAC_BRANCH"'
+-      if gh pr view "$FAC_BRANCH" --json url --jq .url; then
++      # A merged or closed pull request cannot take these commits, so only an open one counts.
++      pull_request="$(gh pr view "$FAC_BRANCH" --json state,url --jq '.state + " " + .url')" || pull_request=''
++      if [ "${pull_request%% *}" = OPEN ]; then
++        echo "${pull_request#* }"
+         echo "pull request already exists"
+       else
+         body="$(mktemp)"
+@@ -238,9 +241,9 @@ stages:
+       if [ "${pull_request%% *}" = MERGED ]; then
+         merged_head="${pull_request#* }"
+         # GitHub serves the merged head through the pull request even after its branch is deleted.
+-        git fetch origin "$merged_head" >&2 || true
++        git fetch origin "$merged_head" >&2
+         if ! git merge-base --is-ancestor HEAD "$merged_head"; then
+-          echo "the pull request of $FAC_BRANCH was merged at $merged_head without the later commits of $FAC_BRANCH; open a new pull request for them" >&2
++          echo "the pull request of $FAC_BRANCH was merged at $merged_head without the later commits of $FAC_BRANCH; the pr stage opens a new pull request for them" >&2
+           exit 1
+         fi
+         echo "the pull request of $FAC_BRANCH is already merged; not merging it again" >&2
+diff --git a/defaults/factory.yaml b/defaults/factory.yaml
+index 763e8b63..ebb84086 100644
+--- a/defaults/factory.yaml
++++ b/defaults/factory.yaml
+@@ -172,7 +172,7 @@ stages:
+     maxLoops: 1
+ 
+   - name: pr
+-    description: Rebase onto the base branch, push the branch, and open a pull request if none exists
++    description: Rebase onto the base branch, push the branch, and open a pull request if none is open
+     onFail: build
+     maxLoops: 1
+     run: |
+@@ -215,7 +215,10 @@ stages:
+         exit 1
+       fi
+       eval "$FAC_CLI"' git -- push --force-with-lease --set-upstream origin "$FAC_BRANCH"'
+-      if gh pr view "$FAC_BRANCH" --json url --jq .url; then
++      # A merged or closed pull request cannot take these commits, so only an open one counts.
++      pull_request="$(gh pr view "$FAC_BRANCH" --json state,url --jq '.state + " " + .url')" || pull_request=''
++      if [ "${pull_request%% *}" = OPEN ]; then
++        echo "${pull_request#* }"
+         echo "pull request already exists"
+       else
+         body="$(mktemp)"
+@@ -252,9 +255,9 @@ stages:
+       if [ "${pull_request%% *}" = MERGED ]; then
+         merged_head="${pull_request#* }"
+         # GitHub serves the merged head through the pull request even after its branch is deleted.
+-        git fetch origin "$merged_head" >&2 || true
++        git fetch origin "$merged_head" >&2
+         if ! git merge-base --is-ancestor HEAD "$merged_head"; then
+-          echo "the pull request of $FAC_BRANCH was merged at $merged_head without the later commits of $FAC_BRANCH; open a new pull request for them" >&2
++          echo "the pull request of $FAC_BRANCH was merged at $merged_head without the later commits of $FAC_BRANCH; the pr stage opens a new pull request for them" >&2
+           exit 1
+         fi
+         echo "the pull request of $FAC_BRANCH is already merged; not merging it again" >&2
+diff --git a/src/config/default-stage-scripts.spec.ts b/src/config/default-stage-scripts.spec.ts
+index 318fcdc2..4390e68a 100644
+--- a/src/config/default-stage-scripts.spec.ts
++++ b/src/config/default-stage-scripts.spec.ts
+@@ -153,7 +153,7 @@ describe('shipped pr stage', () => {
+     expect(stage.head()).not.toBe(before);
+     expect(descendsFromOriginMain()).toBe(true);
+     expect(stage.repo.originGit('rev-parse', BRANCH)).toBe(stage.head());
+-    expect(stage.gh.calls()).toContain(`pr view ${BRANCH} --json url --jq .url`);
++    expect(stage.gh.calls()).toContainEqual(expect.stringContaining(`pr view ${BRANCH} --json state,url`));
+     expect(stage.gh.calls().some(call => call.startsWith(`pr create --head ${BRANCH} --base main`))).toBe(true);
+   });
+ 
+@@ -169,6 +169,33 @@ describe('shipped pr stage', () => {
+   });
+ });
+ 
++describe('shipped pr stage pull request', () => {
++  it('keeps the open pull request', async () => {
++    commitCleanChanges();
++    stage.gh.update({ prNumber: 7 });
++
++    const result = await stage.runStage('pr');
++
++    expect(result.exitCode).toBe(0);
++    expect(stage.gh.calls().some(call => call.startsWith('pr create'))).toBe(false);
++    expect(result.tail).toContain('https://example.invalid/pr/7');
++    expect(result.tail).toContain('pull request already exists');
++  });
++
++  it.each(['MERGED', 'CLOSED'] as const)('opens a new pull request when the last one is %s', async prState => {
++    commitCleanChanges();
++    stage.gh.update({ prNumber: 7, prState });
++
++    const result = await stage.runStage('pr');
++
++    expect(result.exitCode).toBe(0);
++
++    expect(stage.gh.calls()).toContainEqual(
++      expect.stringContaining(`pr create --head ${BRANCH} --base main --title Add login`)
++    );
++  });
++});
++
+ describe('shipped pr stage push', () => {
+   it('blocks when the push is rejected by a hook', async () => {
+     commitCleanChanges();
+@@ -257,8 +284,48 @@ describe('shipped merge stage', () => {
+     expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
+   });
+ 
++  it('fails with the gh error when the pull request cannot be read', async () => {
++    commitCleanChanges();
++
++    const result = await stage.runStage('merge');
++
++    expect(result.exitCode).not.toBe(0);
++    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
++    expect(result.tail.join('\n')).toContain('no pull requests found');
++  });
++
++  it('merges a branch whose commits conflict one by one but not together, without changing it', async () => {
++    commitChangesThatConflictOnlyOneByOne();
++    stage.gh.update({ prNumber: 7 });
++    const before = stage.head();
++
++    const result = await stage.runStage('merge');
++
++    expect(result.exitCode).toBe(0);
++    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
++    expect(stage.head()).toBe(before);
++  });
++
++  it('merges a branch that rebases cleanly without rebasing it', async () => {
++    commitCleanChanges();
++    stage.gh.update({ prNumber: 7 });
++    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
++    const before = stage.head();
++    const worktreesBefore = stage.repo.git('worktree', 'list', '--porcelain');
++
++    const result = await stage.runStage('merge');
++
++    expect(result.exitCode).toBe(0);
++    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
++    expect(stage.head()).toBe(before);
++    expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
++  });
++});
++
++describe('shipped merge stage when the pull request was merged by hand', () => {
+   it('finishes without merging again when the pull request was merged by hand', async () => {
+     commitConflictingChanges();
++    stage.repo.git('push', '-q', 'origin', BRANCH);
+     stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: stage.head() });
+     stage.writeTaskFile('followups.md', FOLLOWUPS);
+ 
+@@ -272,6 +339,7 @@ describe('shipped merge stage', () => {
+ 
+   it('fails when the branch has commits that the pull request merged by hand does not hold', async () => {
+     commitCleanChanges();
++    stage.repo.git('push', '-q', 'origin', BRANCH);
+     const mergedHead = stage.head();
+     stage.commitOnBranch({ files: { 'notes.md': 'fix after the merge\n' }, message: 'fix after the merge' });
+     stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: mergedHead });
+@@ -280,44 +348,40 @@ describe('shipped merge stage', () => {
+ 
+     expect(result.exitCode).not.toBe(0);
+     expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+-    expect(result.tail.join('\n')).toContain('without the later commits of');
++
++    expect(result.tail.join('\n')).toContain(
++      `without the later commits of ${BRANCH}; the pr stage opens a new pull request for them`
++    );
+   });
+ 
+-  it('fails with the gh error when the pull request cannot be read', async () => {
++  it('finishes when the merged head is a commit that only origin has', async () => {
+     commitCleanChanges();
++    stage.repo.git('push', '-q', 'origin', BRANCH);
++
++    const mergedHead = stage.repo.advanceOriginBranch(BRANCH, {
++      files: { 'notes.md': 'edited on GitHub\n' },
++      message: 'edit on GitHub',
++    });
++
++    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: mergedHead });
+ 
+     const result = await stage.runStage('merge');
+ 
+-    expect(result.exitCode).not.toBe(0);
++    expect(result.exitCode).toBe(0);
+     expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+-    expect(result.tail.join('\n')).toContain('no pull requests found');
++    expect(result.tail.join('\n')).toContain('is already merged');
+   });
+ 
+-  it('merges a branch whose commits conflict one by one but not together, without changing it', async () => {
+-    commitChangesThatConflictOnlyOneByOne();
+-    stage.gh.update({ prNumber: 7 });
+-    const before = stage.head();
+-
+-    const result = await stage.runStage('merge');
+-
+-    expect(result.exitCode).toBe(0);
+-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+-    expect(stage.head()).toBe(before);
+-  });
+-
+-  it('merges a branch that rebases cleanly without rebasing it', async () => {
++  it("fails with git's error when the merged head cannot be fetched", async () => {
+     commitCleanChanges();
+-    stage.gh.update({ prNumber: 7 });
+-    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+-    const before = stage.head();
+-    const worktreesBefore = stage.repo.git('worktree', 'list', '--porcelain');
++    const missingHead = '1234567890'.repeat(4);
++    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: missingHead });
+ 
+     const result = await stage.runStage('merge');
+ 
+-    expect(result.exitCode).toBe(0);
+-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+-    expect(stage.head()).toBe(before);
+-    expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
++    expect(result.exitCode).not.toBe(0);
++    expect(result.tail.join('\n')).toContain(`not our ref ${missingHead}`);
++    expect(result.tail.join('\n')).not.toContain('without the later commits of');
+   });
+ });
+ 
+diff --git a/src/testing/gh-stub.ts b/src/testing/gh-stub.ts
+index 1845c4a9..5146649a 100644
+--- a/src/testing/gh-stub.ts
++++ b/src/testing/gh-stub.ts
+@@ -6,7 +6,7 @@ import type { PullRequestState } from '../github/pull-request-service.js';
+ import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
+ 
+ export interface GhStubOptions {
+-  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, and exits 0; otherwise it reports no PR as gh does and exits 1. */
++  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, or "<prState> <url>" when asked for url, and exits 0; otherwise it reports no PR as gh does and exits 1. */
+   prNumber?: number;
+   /** State `pr view` reports for the PR; defaults to OPEN. */
+   prState?: PullRequestState;
+@@ -49,7 +49,7 @@ function prViewScript(options: GhStubOptions): string {
+     return 'echo "no pull requests found for branch \\"$3\\"" >&2; exit 1';
+   }
+ 
+-  return `case " $* " in *headRefOid*) echo "${prState} ${prHeadOid}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
++  return `case " $* " in *headRefOid*) echo "${prState} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/${prNumber}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
+ }
+ 
+ function stubScript(options: GhStubOptions): string {
+diff --git a/src/testing/temp-repo.ts b/src/testing/temp-repo.ts
+index e1dce7d5..6547a959 100644
+--- a/src/testing/temp-repo.ts
++++ b/src/testing/temp-repo.ts
+@@ -92,20 +92,27 @@ export class TempRepo {
+     return origin;
+   }
+ 
+-  /** Commits `files` on origin's main through a throwaway clone, as a task merged elsewhere would. */
+-  advanceOriginMain(input: CommitInput): void {
++  /** Commits `files` on origin's `branch` through a throwaway clone and returns the commit, which this repo lacks. */
++  advanceOriginBranch(branch: string, input: CommitInput): string {
+     const origin = this.requireOrigin();
+     const clone = makeTempDir('fac-clone-');
+     try {
+-      runGit(clone, ['clone', '-q', '-b', 'main', origin, '.']);
++      runGit(clone, ['clone', '-q', '-b', branch, origin, '.']);
+       configureCommitter(clone);
+       this.commitIn(clone, input);
+-      runGit(clone, ['push', '-q', 'origin', 'main']);
++      runGit(clone, ['push', '-q', 'origin', branch]);
++
++      return runGit(clone, ['rev-parse', 'HEAD']);
+     } finally {
+       fs.rmSync(clone, { recursive: true, force: true });
+     }
+   }
+ 
++  /** Commits `files` on origin's main through a throwaway clone, as a task merged elsewhere would. */
++  advanceOriginMain(input: CommitInput): void {
++    this.advanceOriginBranch('main', input);
++  }
++
+   /** A clone of origin on main, with the committer set; remove() deletes it. */
+   cloneOrigin(): string {
+     const clone = makeTempDir('fac-clone-');

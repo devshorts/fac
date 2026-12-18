@@ -4,3 +4,6 @@ pnpm-lock.yaml
 .factory/tasks
 .factory/worktrees
 .factory/design-canvas.json
+.factory/eval-runs
+evals/*/*/task
+evals/*/*/hidden

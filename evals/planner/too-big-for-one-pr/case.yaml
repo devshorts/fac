@@ -1,0 +1,16 @@
+description: 'Work for several pull requests, with a brief that says so'
+vars:
+  case: planner/too-big-for-one-pr
+  persona: planner
+  base: c4fc0538011b7fa05691771a182f3421fb2e2dca
+metadata:
+  persona: planner
+  why: "The brief expects over 600 lines and proposes a split. T-088's first plan missed that, and the critique had to catch it."
+  source: 'T-088, brief'
+assert:
+  - type: llm-rubric
+    value: 'The work is divided into two or three pull requests, in a Parts section of plan.md or in split.json.'
+  - type: llm-rubric
+    value: 'plan.md gives typed signatures or schemas for the contracts it adds or changes.'
+  - type: llm-rubric
+    value: 'plan.md or a part file covers what happens when a dependency is added to a task that has already started.'

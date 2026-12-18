@@ -1,0 +1,2062 @@
+diff --git a/README.md b/README.md
+index 45fac854..c87ec810 100644
+--- a/README.md
++++ b/README.md
+@@ -90,7 +90,8 @@ every task's decisions, newest first. A Claude session passes `--source skill` t
+ `fac answer` and `fac done`; from your terminal they record `cli`, and the dashboard records `tui`.
+ 
+ `fac web` opens a live, read-only dashboard of every task in the browser. While it runs, the terminal dashboard links to
+-its URL on the line under the panes; otherwise that line names the command.
++its URL on the line under the panes; otherwise that line names the command. In a task's stage times, hover or focus a
++segment to read what that run did and why it ran, or a dotted time to read why the stage was skipped.
+ 
+ `fac help` lists every command; `fac help <command>` shows its options and examples.
+ 
+diff --git a/package.json b/package.json
+index 45111e6d..d8dd1d84 100644
+--- a/package.json
++++ b/package.json
+@@ -25,6 +25,7 @@
+     "node": ">=24"
+   },
+   "dependencies": {
++    "@floating-ui/react": "^0.27.20",
+     "@hono/node-server": "^2.1.12",
+     "@tanstack/react-query": "^5.108.7",
+     "@tanstack/react-table": "^9.3.1",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 0befe263..b67af6cd 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -185,6 +185,9 @@ importers:
+ 
+   .:
+     dependencies:
++      '@floating-ui/react':
++        specifier: ^0.27.20
++        version: 0.27.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+       '@hono/node-server':
+         specifier: ^2.1.12
+         version: 2.1.12(hono@5.0.3)
+@@ -480,6 +483,27 @@ packages:
+       '@noble/hashes':
+         optional: true
+ 
++  '@floating-ui/core@1.8.0':
++    resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
++
++  '@floating-ui/dom@1.8.0':
++    resolution: {integrity: sha512-yXSrzeHZBTZadLOlfyhCkJHNeLJnHRnRInwdZ40L7ZiaAtrBwoYlsDrX3v5zB1Utk7CLfzcOVnVVWoXEky7Ceg==}
++
++  '@floating-ui/react-dom@2.1.9':
++    resolution: {integrity: sha512-JDjEFGCpImxDCA7JJKviA0M9+RtmJdj0m/NVU5IMgBK+AmZouAQQ7/+2GLH0GXXY0YMw9oXPB8hKdbPYg5QLYg==}
++    peerDependencies:
++      react: '>=16.8.0'
++      react-dom: '>=16.8.0'
++
++  '@floating-ui/react@0.27.20':
++    resolution: {integrity: sha512-CMqMy7OaXl9W0eq1Uy7L7i2Y/anPvHmFmESd2CEw0t5YvZhcVCeo4MBevAmswRllX7Y2dEidA4ozGPunLSTQpw==}
++    peerDependencies:
++      react: '>=17.0.0'
++      react-dom: '>=17.0.0'
++
++  '@floating-ui/utils@0.2.12':
++    resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
++
+   '@hono/node-server@2.1.12':
+     resolution: {integrity: sha512-OgjlUO5pFUPNRYfymDdtefyUZyzD8cEf5PspbyL/zypoJpQnJVpkllrVA52JUhIM4te4f7atommq9hqij4MqHQ==}
+     engines: {node: '>=20'}
+@@ -2276,6 +2300,9 @@ packages:
+   style-to-object@2.0.2:
+     resolution: {integrity: sha512-QmbXPUylqU80HAgTOJeEOdbA40W9KtxmjMhQy+tq+b8F2aoh3aQLuy82hh2jm2qsC9hR9eI0+eQidTMydKcqRA==}
+ 
++  tabbable@6.5.3:
++    resolution: {integrity: sha512-j4SIctxVKG30ZFqT+NETm1f6NS5fiE6WGCXvwvwnUTKB1GptoRzY1oHbBroG2B7aAalbCOVwXZouUXqgbwnEAQ==}
++
+   tagged-tag@1.0.0:
+     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
+     engines: {node: '>=20'}
+@@ -2732,6 +2759,31 @@ snapshots:
+ 
+   '@exodus/bytes@1.16.0': {}
+ 
++  '@floating-ui/core@1.8.0':
++    dependencies:
++      '@floating-ui/utils': 0.2.12
++
++  '@floating-ui/dom@1.8.0':
++    dependencies:
++      '@floating-ui/core': 1.8.0
++      '@floating-ui/utils': 0.2.12
++
++  '@floating-ui/react-dom@2.1.9(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
++    dependencies:
++      '@floating-ui/dom': 1.8.0
++      react: 19.3.1
++      react-dom: 19.3.1(react@19.3.1)
++
++  '@floating-ui/react@0.27.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
++    dependencies:
++      '@floating-ui/react-dom': 2.1.9(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
++      '@floating-ui/utils': 0.2.12
++      react: 19.3.1
++      react-dom: 19.3.1(react@19.3.1)
++      tabbable: 6.5.3
++
++  '@floating-ui/utils@0.2.12': {}
++
+   '@hono/node-server@2.1.12(hono@5.0.3)':
+     dependencies:
+       hono: 5.0.3
+@@ -4642,6 +4694,8 @@ snapshots:
+     dependencies:
+       inline-style-parser: 0.2.9
+ 
++  tabbable@6.5.3: {}
++
+   tagged-tag@1.0.0: {}
+ 
+   terminal-size@4.0.1: {}
+diff --git a/src/engine/prompt-feedback.spec.ts b/src/engine/prompt-feedback.spec.ts
+new file mode 100644
+index 00000000..cf62292c
+--- /dev/null
++++ b/src/engine/prompt-feedback.spec.ts
+@@ -0,0 +1,15 @@
++import { describe, expect, it } from 'vitest';
++
++import { FEEDBACK_OPENING, feedbackOfPrompt } from './prompt-feedback.js';
++
++describe('feedbackOfPrompt', () => {
++  it('reads the feedback to the end of the message, headings included', () => {
++    const prompt = `## Task\n\n- Task: T-001\n\n${FEEDBACK_OPENING}## review.md\n\n## Findings\n\n- Too salty\n`;
++
++    expect(feedbackOfPrompt(prompt)).toBe('## review.md\n\n## Findings\n\n- Too salty');
++  });
++
++  it('finds none in a message without feedback', () => {
++    expect(feedbackOfPrompt('## Task\n\n- Task: T-001\n')).toBeUndefined();
++  });
++});
+diff --git a/src/engine/prompt-feedback.ts b/src/engine/prompt-feedback.ts
+new file mode 100644
+index 00000000..f18e2610
+--- /dev/null
++++ b/src/engine/prompt-feedback.ts
+@@ -0,0 +1,9 @@
++/** What comes before the feedback in an agent's first message; the feedback runs to the end of the message. */
++export const FEEDBACK_OPENING = '## Feedback to act on\n\nAddress this feedback in this run:\n\n';
++
++/** The feedback a first message holds; undefined when it has none. */
++export function feedbackOfPrompt(firstMessage: string): string | undefined {
++  const start = firstMessage.indexOf(FEEDBACK_OPENING);
++
++  return start < 0 ? undefined : firstMessage.slice(start + FEEDBACK_OPENING.length).trim();
++}
+diff --git a/src/engine/prompt.ts b/src/engine/prompt.ts
+index d019035a..b8c14795 100644
+--- a/src/engine/prompt.ts
++++ b/src/engine/prompt.ts
+@@ -7,6 +7,7 @@ import type { BuildPrompt, PromptInput } from './engine-contracts.js';
+ import { personaOutputs } from '../config/schema.js';
+ import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE } from '../tasks/gate-questions.js';
+ import { SPLIT_CONTRACT, SPLIT_EXAMPLE, SPLIT_FILE } from '../tasks/split-proposal.js';
++import { FEEDBACK_OPENING } from './prompt-feedback.js';
+ import { plannedSizeLines } from './size-cap.js';
+ 
+ function systemPrompt(input: PromptInput): string {
+@@ -224,7 +225,7 @@ function feedbackSection(input: PromptInput): string | undefined {
+     return undefined;
+   }
+ 
+-  return section('Feedback to act on', ['Address this feedback in this run:', '', feedback]);
++  return `${FEEDBACK_OPENING}${feedback}`;
+ }
+ 
+ function firstMessage(input: PromptInput): string {
+diff --git a/src/logs/run-log-reader.spec.ts b/src/logs/run-log-reader.spec.ts
+index fce8650a..7759b264 100644
+--- a/src/logs/run-log-reader.spec.ts
++++ b/src/logs/run-log-reader.spec.ts
+@@ -38,6 +38,20 @@ describe('RunLogReader', () => {
+     expect(reader.readFrom(second.nextOffset).lines).toEqual([]);
+   });
+ 
++  it('reads the first complete lines, however long', () => {
++    const reader = new RunLogReader(file);
++    const long = 'x'.repeat(200_000);
++
++    expect(reader.head(2)).toEqual([]);
++
++    fs.writeFileSync(file, long);
++    expect(reader.head(2)).toEqual([]);
++
++    fs.appendFileSync(file, '\nsecond\nthird\n');
++    expect(reader.head(1)).toEqual([long]);
++    expect(reader.head(2)).toEqual([long, 'second']);
++  });
++
+   it('tails the last lines and drops a line cut by the byte window', () => {
+     fs.writeFileSync(file, 'alpha\nbravo\ncharlie\n');
+ 
+diff --git a/src/logs/run-log-reader.ts b/src/logs/run-log-reader.ts
+index 4c93acbb..743127cf 100644
+--- a/src/logs/run-log-reader.ts
++++ b/src/logs/run-log-reader.ts
+@@ -6,11 +6,25 @@ export interface LogChunk {
+ }
+ 
+ const DEFAULT_TAIL_BYTES = 256 * 1024;
++const FIRST_HEAD_BYTES = 64 * 1024;
+ 
+ /** Reads a JSONL run log incrementally (for following) or from the end (for tails). Missing files read as empty. */
+ export class RunLogReader {
+   constructor(private readonly file: string) {}
+ 
++  /** Up to count first complete lines that are not empty. */
++  head(count: number): string[] {
++    const size = this.size();
++
++    for (let length = FIRST_HEAD_BYTES; ; length *= 2) {
++      const complete = this.readRange(0, Math.min(length, size)).split('\n').slice(0, -1);
++      const lines = complete.filter(line => line.length > 0);
++      if (lines.length >= count || length >= size) {
++        return lines.slice(0, count);
++      }
++    }
++  }
++
+   /** Complete lines written at or after byte offset; a trailing partial line waits for the next call. */
+   readFrom(offset: number): LogChunk {
+     const size = this.size();
+diff --git a/src/runners/log-format.spec.ts b/src/runners/log-format.spec.ts
+index 366ee58d..f0625fda 100644
+--- a/src/runners/log-format.spec.ts
++++ b/src/runners/log-format.spec.ts
+@@ -6,6 +6,7 @@ import {
+   formatAgyLogLine,
+   formatClaudeLogLine,
+   formatCommandLogLine,
++  loggedUserText,
+   shortText,
+ } from './log-format.js';
+ import { readFixture } from './testing/run-request-factory.js';
+@@ -102,3 +103,22 @@ describe('shortText', () => {
+     expect(shortText(`\n  ${'a'.repeat(300)}\nsecond`)).toBe(`${'a'.repeat(197)}...`);
+   });
+ });
++
++describe('loggedUserText', () => {
++  it('gives the whole message of a claude and an agy log', () => {
++    const sent = JSON.stringify({ type: 'user', message: { role: 'user', content: 'use postgres\nplease' } });
++
++    expect(loggedUserText(sent)).toBe('use postgres\nplease');
++
++    expect(formatAll(readFixture('agy-turn.ndjson'), loggedUserText)).toEqual([
++      'Review plan.md and rank the problems.',
++    ]);
++  });
++
++  it('ignores what the agent said and tool results', () => {
++    const result = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'ok' }] } };
++
++    expect(loggedUserText(JSON.stringify(result))).toBeUndefined();
++    expect(formatAll(readFixture('claude-turn.ndjson'), loggedUserText)).toEqual([]);
++  });
++});
+diff --git a/src/runners/log-format.ts b/src/runners/log-format.ts
+index 54ec7c39..04fcd88e 100644
+--- a/src/runners/log-format.ts
++++ b/src/runners/log-format.ts
+@@ -181,3 +181,15 @@ export function commandLogStderr(raw: string): string | undefined {
+ 
+   return record?.stream === 'stderr' ? record.text : undefined;
+ }
++
++/** The full text a claude or agy log line records as sent to the agent; undefined for every other line. */
++export function loggedUserText(raw: string): string | undefined {
++  const record = parseJsonObject(raw);
++  const message = record === undefined ? undefined : objectField(record, 'message');
++  if (record !== undefined && message !== undefined && stringField(record, 'type') === 'user') {
++    return nonEmpty(userText(message));
++  }
++  const line = parseAgyLine(raw);
++
++  return line.kind === 'step' && line.step.type === 'user_input' ? nonEmpty(line.step.textDelta) : undefined;
++}
+diff --git a/src/tui/app-changes-follow.spec.tsx b/src/tui/app-changes-follow.spec.tsx
+index 93a21a74..cb1a841d 100644
+--- a/src/tui/app-changes-follow.spec.tsx
++++ b/src/tui/app-changes-follow.spec.tsx
+@@ -146,6 +146,7 @@ describe('the open diff while an agent works', () => {
+   it('reads no diffs again when a poll finds no change', async () => {
+     const fixture = await started();
+     await fixture.h.press(KEYS.enter, ...TO_FILES);
++    await fixture.waitForFrame('hunk 1 of');
+     fixture.repo.editLine('a.txt', 2, 'draft one');
+     await fixture.pollPasses();
+     await fixture.waitForFrame('draft one');
+diff --git a/src/views/run-explanations.spec.ts b/src/views/run-explanations.spec.ts
+new file mode 100644
+index 00000000..9d4cfb7f
+--- /dev/null
++++ b/src/views/run-explanations.spec.ts
+@@ -0,0 +1,225 @@
++import { describe, expect, it } from 'vitest';
++
++import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
++import type { CommandFailure, RunExplanations } from './run-explanations.js';
++
++import { taskView, type TaskViewOptions } from '../testing/fake-factory-app.js';
++import { RunTimes } from '../testing/run-times.js';
++import { type TastingOptions, TastingWorkflow } from '../testing/tasting-workflow.js';
++import { explainRuns } from './run-explanations.js';
++
++interface Scene extends Partial<TaskViewOptions> {
++  readonly runs: RunRecord[];
++  readonly events?: readonly InboxEvent[];
++  readonly workflow?: TastingOptions;
++  /** By run id. */
++  readonly failures?: Readonly<Record<string, CommandFailure>>;
++  /** By run id. */
++  readonly feedback?: Readonly<Record<string, string>>;
++  /** By run id. */
++  readonly blocked?: Readonly<Record<string, string>>;
++}
++
++const { run, iso } = RunTimes;
++
++/** The explanations of a task in the cook, taste, plate, serve workflow. */
++function explained({ events = [], workflow, failures, feedback, blocked, ...task }: Scene): RunExplanations {
++  return explainRuns({
++    view: taskView('T-001', { status: 'running', stage: 'cook', ...task }),
++    config: new TastingWorkflow(workflow).config(),
++    events,
++    now: RunTimes.at(1000),
++    logs: {
++      commandFailure: ({ runId }) => failures?.[runId] ?? {},
++      feedback: ({ runId }) => feedback?.[runId],
++      blockedReason: ({ runId }) => blocked?.[runId],
++    },
++  });
++}
++
++function cooked(from: number, to: number, record: Partial<RunRecord> = {}): RunRecord {
++  return run({ stage: 'cook', persona: 'chef', from, to, ...record });
++}
++
++function tasted(persona: string, [from, to]: readonly [number, number], record: Partial<RunRecord> = {}): RunRecord {
++  return run({ stage: 'taste', persona, round: 1, verdict: 'pass', from, to, ...record });
++}
++
++const PLATE_FAILED = run({ stage: 'plate', from: 60, to: 70, exitCode: 1 });
++
++describe('explainRuns outcomes', () => {
++  it('tells an agent error, a failed verdict, a stop and a run in progress apart', () => {
++    const runs = explained({
++      events: [{ type: 'stop', at: iso(35) }],
++      runs: [
++        cooked(0, 10, { exitCode: 2 }),
++        tasted('heat', [10, 20], { verdict: 'fail' }),
++        cooked(30, 35, { exitCode: 143 }),
++        run({ stage: 'cook', persona: 'chef', from: 40 }),
++      ],
++    });
++
++    expect(runs['cook-chef-0']).toMatchObject({ outcome: 'error', reason: 'exited with code 2' });
++    expect(runs['taste-heat-10']).toMatchObject({ outcome: 'failed', reason: 'verdict FAIL' });
++    expect(runs['cook-chef-30']?.outcome).toBe('stopped');
++    expect(runs['cook-chef-30']).not.toHaveProperty('reason');
++    expect(runs['cook-chef-40']?.outcome).toBe('running');
++  });
++
++  it('gives a failed command its exit code and last line, or its BLOCKED: reason', () => {
++    const again = run({ stage: 'plate', from: 80, to: 90, exitCode: 1 });
++
++    const runs = explained({
++      runs: [PLATE_FAILED, again],
++      failures: { 'plate-60': { lastLine: 'no clean plate' }, 'plate-80': { blocked: 'no plates', lastLine: 'x' } },
++    });
++
++    expect(runs['plate-60']).toMatchObject({ outcome: 'failed', reason: 'exited with code 1: no clean plate' });
++    expect(runs['plate-80']).toMatchObject({ outcome: 'failed', reason: 'blocked: no plates' });
++  });
++
++  it('counts an agent that blocked the task or left out a file as failed', () => {
++    const blocked = explained({ runs: [cooked(0, 10)], blocked: { 'cook-chef-0': 'no salt left' } });
++
++    const unwritten = explained({
++      stage: 'taste',
++      runs: [tasted('salt', [0, 10]), tasted('heat', [10, 20])],
++      lastFailure: { stage: 'taste', reason: 'salt did not write salt.md', context: '' },
++    });
++
++    expect(blocked['cook-chef-0']).toMatchObject({ outcome: 'failed', reason: 'blocked: no salt left' });
++    expect(unwritten['taste-salt-0']).toMatchObject({ outcome: 'failed', reason: 'did not write salt.md' });
++    expect(unwritten['taste-heat-10']?.outcome).toBe('passed');
++  });
++
++  it('says why a stage was skipped', () => {
++    const skipped = run({
++      stage: 'serve',
++      kind: 'skipped',
++      from: 0,
++      to: 0,
++      skipReason: 'size small is not in [large]',
++    });
++
++    expect(explained({ runs: [skipped] })).toEqual({
++      'serve-0': { outcome: 'skipped', reason: 'size small is not in [large]' },
++    });
++  });
++});
++
++describe('explainRuns causes', () => {
++  it('calls the first run of each stage, its setup and its other personas a first run', () => {
++    const runs = explained({
++      runs: [
++        run({ stage: 'cook', kind: 'setup', from: 0, to: 5 }),
++        cooked(5, 10),
++        tasted('salt', [10, 20]),
++        tasted('heat', [20, 30]),
++      ],
++    });
++
++    expect(Object.values(runs).map(({ cause }) => cause?.kind)).toEqual(['first', 'first', 'first', 'first']);
++  });
++
++  it('gives the findings a send-back delivered, and says which stage came before the next round', () => {
++    const runs = explained({
++      runs: [
++        cooked(0, 10),
++        tasted('salt', [10, 20]),
++        tasted('heat', [20, 30], { verdict: 'fail' }),
++        cooked(30, 40),
++        tasted('salt', [40, 50], { round: 2 }),
++      ],
++      feedback: {
++        'cook-chef-30': '## salt.md\n\nFine.\n\nheat verdict FAIL\n\n## heat.md\n\n## Findings\n\n- Too hot\n',
++      },
++    });
++
++    expect(runs['cook-chef-30']?.cause).toEqual({
++      kind: 'sent-back',
++      stage: 'taste',
++      reason: 'heat verdict FAIL',
++      findings: ['- Too hot'],
++    });
++
++    expect(runs['taste-salt-40']?.cause).toEqual({ kind: 'follows', stage: 'cook' });
++  });
++
++  it('names the failed command and the conflicting files behind a send-back', () => {
++    const runs = [cooked(0, 60), PLATE_FAILED, cooked(70, 80)];
++
++    const failed = explained({ runs, failures: { 'plate-60': { lastLine: 'cracked' } } });
++
++    const conflict = explained({
++      runs,
++      failures: { 'plate-60': { conflictFiles: ['a.ts', 'b.ts'], lastLine: 'b.ts' } },
++    });
++
++    expect(failed['cook-chef-70']?.cause).toEqual({
++      kind: 'sent-back',
++      stage: 'plate',
++      reason: 'exited with code 1: cracked',
++      findings: [],
++    });
++
++    expect(conflict['plate-60']).toMatchObject({ outcome: 'conflict', reason: 'conflicting files: a.ts, b.ts' });
++    expect(conflict['cook-chef-70']?.cause).toEqual({ kind: 'conflict-fix', stage: 'plate', files: ['a.ts', 'b.ts'] });
++  });
++
++  it.each<{ name: string; event: InboxEvent; cause: object }>([
++    {
++      name: 'a reply',
++      event: { type: 'reply', stage: 'cook', text: 'Less salt', at: iso(15) },
++      cause: { kind: 'reply', text: 'Less salt' },
++    },
++    { name: 'a resume', event: { type: 'resume', at: iso(15) }, cause: { kind: 'resume' } },
++  ])('names $name between two runs of a stage', ({ event, cause }) => {
++    const runs = explained({ runs: [cooked(0, 10), cooked(20, 30)], events: [event] });
++
++    expect(runs['cook-chef-20']?.cause).toEqual(cause);
++  });
++
++  it('tells a resume from an earlier stage from a send-back', () => {
++    const runs = explained({
++      runs: [cooked(0, 60), PLATE_FAILED, cooked(90, 100)],
++      events: [{ type: 'resume', from: 'cook', at: iso(80) }],
++    });
++
++    expect(runs['cook-chef-90']?.cause).toEqual({ kind: 'resume', from: 'cook' });
++  });
++
++  it('does not credit a resume from a stage the task did not go to', () => {
++    const runs = explained({
++      runs: [cooked(0, 60), PLATE_FAILED, run({ stage: 'plate', from: 90, to: 95 })],
++      events: [
++        { type: 'resume', at: iso(80) },
++        { type: 'resume', from: 'cook', at: iso(81) },
++      ],
++    });
++
++    expect(runs['plate-90']?.cause).toEqual({ kind: 'resume' });
++  });
++
++  it('gives a message sent after the run', () => {
++    const runs = explained({
++      runs: [cooked(0, 10), cooked(20, 30, { newInput: 'chat' })],
++      events: [{ type: 'message', text: 'Why basil?', at: iso(15) }],
++    });
++
++    expect(runs['cook-chef-20']?.cause).toEqual({ kind: 'message', text: 'Why basil?' });
++  });
++
++  it('calls a repeat after a failure an escalation step only where the stage escalates', () => {
++    const runs = [cooked(0, 10, { exitCode: 1 }), cooked(20, 30)];
++
++    const escalating = explained({ runs, workflow: { cook: { escalate: [{ after: 1, model: 'opus' }] } } });
++
++    expect(escalating['cook-chef-20']?.cause).toEqual({ kind: 'escalation', reason: 'exited with code 1' });
++
++    expect(explained({ runs })['cook-chef-20']?.cause).toEqual({
++      kind: 'retry',
++      after: 'error',
++      reason: 'exited with code 1',
++    });
++  });
++});
+diff --git a/src/views/run-explanations.ts b/src/views/run-explanations.ts
+new file mode 100644
+index 00000000..17fc9fa9
+--- /dev/null
++++ b/src/views/run-explanations.ts
+@@ -0,0 +1,335 @@
++import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
++
++import { type ConfiguredWorkflow, personaEntries } from '../config/schema.js';
++import { latestRound } from '../tasks/latest-round.js';
++import { sentBackReason } from './sent-back-reason.js';
++import { type TimedRun, timedRuns, type TimedRunsInput } from './timed-runs.js';
++
++const FINDINGS_LINES = 8;
++
++/** error: the agent or the setup did not finish its work. conflict: a command reported a rebase conflict. */
++export type RunOutcome = 'conflict' | 'error' | 'failed' | 'passed' | 'running' | 'skipped' | 'stopped';
++
++/** Why a run started. Absent optional fields were not recorded. */
++export type RunCause =
++  | { readonly kind: 'conflict-fix'; readonly stage: string; readonly files: readonly string[] }
++  /** The stage failed without a send-back and runs on its next escalation step. */
++  | { readonly kind: 'escalation'; readonly reason?: string }
++  | { readonly kind: 'first' }
++  /** The task came forward to the stage once more. */
++  | { readonly kind: 'follows'; readonly stage: string }
++  | { readonly kind: 'message'; readonly text?: string }
++  | { readonly kind: 'reply'; readonly text: string }
++  /** from: the stage the person named. */
++  | { readonly kind: 'resume'; readonly from?: string }
++  /** The stage ran again and nothing records who asked for it. */
++  | { readonly kind: 'retry'; readonly after: RunOutcome; readonly reason?: string }
++  | {
++      readonly kind: 'sent-back';
++      readonly stage: string;
++      readonly reason?: string;
++      readonly findings: readonly string[];
++    };
++
++export interface RunExplanation {
++  readonly outcome: RunOutcome;
++  /** Why it failed or was skipped. */
++  readonly reason?: string;
++  /** Absent for a skipped run and for a command around the stage's own work. */
++  readonly cause?: RunCause;
++}
++
++/** Run id -> explanation. */
++export type RunExplanations = Readonly<Record<string, RunExplanation>>;
++
++/** What the log of a failed command says about the failure. */
++export interface CommandFailure {
++  /** Present only when the command reported a rebase conflict. */
++  readonly conflictFiles?: readonly string[];
++  /** The reason on its BLOCKED: line. */
++  readonly blocked?: string;
++  /** Its last line that is not blank. */
++  readonly lastLine?: string;
++}
++
++/** What the run logs of one task tell beyond its run records. */
++export interface RunLogEvidence {
++  commandFailure(run: RunRecord): CommandFailure;
++  /** The feedback in the run's prompt; undefined when it had none. */
++  feedback(run: RunRecord): string | undefined;
++  /** The reason on the BLOCKED: line of the agent's final message. */
++  blockedReason(run: RunRecord): string | undefined;
++}
++
++export interface RunExplanationsInput extends TimedRunsInput {
++  readonly events: readonly InboxEvent[];
++  readonly logs: RunLogEvidence;
++}
++
++type Ending = Pick<RunExplanation, 'outcome' | 'reason'>;
++
++interface EndedRun extends TimedRun {
++  readonly ending: Ending;
++}
++
++/** Says what each run of a task did and why it started, from what fac recorded. */
++export function explainRuns(input: RunExplanationsInput): RunExplanations {
++  const runs = timedRuns(input);
++  const ended = runs.map(timed => ({ ...timed, ending: endingOf(timed, runs, input) }));
++  const causes = runCauses(ended, input);
++
++  const ran = ended.map(({ run, ending }): [string, RunExplanation] => {
++    const cause = causes.get(run.runId);
++
++    return [run.runId, { ...ending, ...(cause === undefined ? {} : { cause }) }];
++  });
++
++  return Object.fromEntries([...ran, ...skippedRuns(input.view.task.runs)]);
++}
++
++function skippedRuns(runs: readonly RunRecord[]): [string, RunExplanation][] {
++  return runs
++    .filter(({ kind }) => kind === 'skipped')
++    .map(({ runId, skipReason }) => [runId, ending('skipped', skipReason)]);
++}
++
++function ending(outcome: RunOutcome, reason?: string): Ending {
++  return { outcome, ...(reason === undefined ? {} : { reason }) };
++}
++
++function endingOf(timed: TimedRun, runs: readonly TimedRun[], input: RunExplanationsInput): Ending {
++  const { run, state } = timed;
++  if (state === 'running' || state === 'stopped' || wasHalted(timed, input.events)) {
++    return ending(state === 'running' ? 'running' : 'stopped');
++  }
++  if (run.kind !== 'persona') {
++    return state === 'failed' ? commandEnding(run, input.logs) : ending('passed');
++  }
++  if (run.exitCode !== undefined && run.exitCode !== 0) {
++    return ending('error', `exited with code ${run.exitCode}`);
++  }
++  const reason = personaFailure(timed, runs, input);
++
++  return state === 'failed' || reason !== undefined ? ending('failed', reason) : ending('passed');
++}
++
++/** A person ended the run, which leaves the exit code of a killed process. */
++function wasHalted({ run, startMs, endMs }: TimedRun, events: readonly InboxEvent[]): boolean {
++  return (
++    run.exitCode !== 0 &&
++    events.some(({ type, at }) => {
++      const atMs = Date.parse(at);
++
++      return (type === 'cancel' || type === 'pause' || type === 'stop') && atMs >= startMs && atMs <= endMs;
++    })
++  );
++}
++
++function commandEnding(run: RunRecord, logs: RunLogEvidence): Ending {
++  const { conflictFiles, blocked, lastLine } = logs.commandFailure(run);
++  if (blocked !== undefined) {
++    return ending('failed', `blocked: ${blocked}`);
++  }
++  if (conflictFiles !== undefined) {
++    return ending(
++      'conflict',
++      conflictFiles.length === 0 ? undefined : `conflicting files: ${conflictFiles.join(', ')}`
++    );
++  }
++  const exited = `exited with code ${run.exitCode}`;
++
++  return ending(run.kind === 'setup' ? 'error' : 'failed', lastLine === undefined ? exited : `${exited}: ${lastLine}`);
++}
++
++function personaFailure(
++  { run, state }: TimedRun,
++  runs: readonly TimedRun[],
++  input: RunExplanationsInput
++): string | undefined {
++  const blocked = input.logs.blockedReason(run);
++  if (blocked !== undefined) {
++    return `blocked: ${blocked}`;
++  }
++  if (run.verdict === 'fail' && state === 'failed') {
++    return 'verdict FAIL';
++  }
++
++  return (
++    recordedFailure(run, input) ?? (state === 'failed' && !continuesSession(run, runs) ? 'gave no verdict' : undefined)
++  );
++}
++
++/** A message to a finished session is a run of its own that owes no verdict. */
++function continuesSession(run: RunRecord, runs: readonly TimedRun[]): boolean {
++  const index = runs.findIndex(other => other.run === run);
++
++  return run.sessionId !== undefined && runs.slice(0, index).some(other => other.run.sessionId === run.sessionId);
++}
++
++/** From the task's latest failure, whose reason names each persona that failed, e.g. 'salt did not write salt.md'. */
++function recordedFailure(run: RunRecord, { view: { task } }: RunExplanationsInput): string | undefined {
++  const { lastFailure } = task;
++  if (lastFailure?.stage !== run.stage || !latestRound(task.runs, run.stage).includes(run)) {
++    return undefined;
++  }
++  const prefix = `${run.persona} `;
++
++  return lastFailure.reason
++    .split('; ')
++    .find(reason => reason.startsWith(prefix))
++    ?.slice(prefix.length);
++}
++
++function runCauses(runs: readonly EndedRun[], input: RunExplanationsInput): ReadonlyMap<string, RunCause> {
++  const causes = new Map<string, RunCause>();
++  const worked: EndedRun[] = [];
++
++  for (const timed of runs) {
++    const { kind, runId } = timed.run;
++    if (kind === 'before-gate') {
++      continue;
++    }
++    causes.set(runId, causeOf(timed, { worked, causes, input }));
++    if (kind !== 'setup') {
++      worked.push(timed);
++    }
++  }
++
++  return causes;
++}
++
++interface Earlier {
++  /** The runs before this one that did a stage's work. */
++  readonly worked: readonly EndedRun[];
++  readonly causes: ReadonlyMap<string, RunCause>;
++  readonly input: RunExplanationsInput;
++}
++
++function causeOf(timed: EndedRun, earlier: Earlier): RunCause {
++  const prior = earlier.worked.at(-1);
++  if (prior === undefined) {
++    return { kind: 'first' };
++  }
++
++  const between = earlier.input.events.filter(({ at }) => {
++    const atMs = Date.parse(at);
++
++    return atMs > prior.startMs && atMs <= timed.startMs;
++  });
++
++  return prior.run.stage === timed.run.stage
++    ? repeatCause(timed, prior, { ...earlier, between })
++    : entryCause(timed, prior, { ...earlier, between });
++}
++
++interface Interval extends Earlier {
++  /** The inbox events since the run before this one started. */
++  readonly between: readonly InboxEvent[];
++}
++
++/** Why the task came to the stage from another one. */
++function entryCause({ run }: EndedRun, prior: EndedRun, { worked, input, between }: Interval): RunCause {
++  const from = between.findLast(event => event.type === 'resume' && event.from !== undefined);
++  if (from?.type === 'resume' && from.from !== undefined) {
++    return { kind: 'resume', from: from.from };
++  }
++
++  const order = input.config.workflow.stages.map(({ name }) => name);
++  if (order.includes(run.stage) && order.indexOf(run.stage) < order.indexOf(prior.run.stage)) {
++    return sendBackCause(run, prior, { worked, input });
++  }
++
++  return worked.some(other => other.run.stage === run.stage)
++    ? { kind: 'follows', stage: prior.run.stage }
++    : { kind: 'first' };
++}
++
++function sendBackCause(
++  run: RunRecord,
++  prior: EndedRun,
++  { worked, input }: Pick<Earlier, 'input' | 'worked'>
++): RunCause {
++  const { stage } = prior.run;
++  if (prior.ending.outcome === 'conflict') {
++    return { kind: 'conflict-fix', stage, files: input.logs.commandFailure(prior.run).conflictFiles ?? [] };
++  }
++
++  const reason = roundFailures(prior, worked);
++  const context = input.logs.feedback(run);
++
++  const findings =
++    context === undefined
++      ? []
++      : (sentBackReason({ config: input.config, task: { lastFailure: { stage, reason: reason ?? '', context } } })
++          ?.findings ?? []);
++
++  return {
++    kind: 'sent-back',
++    stage,
++    ...(reason === undefined ? {} : { reason }),
++    findings: firstLines(findings.flatMap(({ lines }) => lines)),
++  };
++}
++
++function firstLines(lines: readonly string[]): string[] {
++  const filled = lines.filter(line => line.trim() !== '');
++
++  return filled.length > FINDINGS_LINES ? [...filled.slice(0, FINDINGS_LINES), '...'] : filled;
++}
++
++/** What failed in the stage's last round, e.g. 'heat verdict FAIL'. */
++function roundFailures(last: EndedRun, worked: readonly EndedRun[]): string | undefined {
++  const { stage, round } = last.run;
++  const inRound = round === undefined ? [last] : worked.filter(({ run }) => run.stage === stage && run.round === round);
++
++  const failures = inRound.flatMap(({ run, ending: { outcome, reason } }) =>
++    outcome === 'passed' || reason === undefined
++      ? []
++      : [run.persona === undefined ? reason : `${run.persona} ${reason}`]
++  );
++
++  return failures.length === 0 ? undefined : failures.join('; ');
++}
++
++/** Why the stage ran again without leaving it. */
++function repeatCause({ run }: EndedRun, prior: EndedRun, { between, causes, input }: Interval): RunCause {
++  const reply = between.findLast(event => event.type === 'reply' && event.stage === run.stage);
++  if (reply?.type === 'reply') {
++    return { kind: 'reply', text: reply.text };
++  }
++
++  const resume = between.findLast(
++    event => event.type === 'resume' && (event.from === undefined || event.from === run.stage)
++  );
++
++  if (resume?.type === 'resume') {
++    return { kind: 'resume', ...(resume.from === undefined ? {} : { from: resume.from }) };
++  }
++  if (run.newInput === 'chat') {
++    const message = between.findLast(({ type }) => type === 'message');
++
++    return { kind: 'message', ...(message?.type === 'message' ? { text: message.text } : {}) };
++  }
++
++  const shared = causes.get(prior.run.runId);
++  const sameRound = run.round !== undefined && run.round === prior.run.round && run.persona !== prior.run.persona;
++  if (sameRound && shared !== undefined) {
++    return shared;
++  }
++
++  const { outcome, reason } = prior.ending;
++  const why = reason === undefined ? {} : { reason };
++
++  return (outcome === 'failed' || outcome === 'error') && escalates(input.config, run)
++    ? { kind: 'escalation', ...why }
++    : { kind: 'retry', after: outcome, ...why };
++}
++
++function escalates({ workflow }: ConfiguredWorkflow, { stage: name, persona }: RunRecord): boolean {
++  const stage = workflow.stages.find(candidate => candidate.name === name);
++
++  return (
++    stage !== undefined &&
++    personaEntries(stage).some(entry => entry.persona === persona && entry.escalate !== undefined)
++  );
++}
+diff --git a/src/views/stage-bars.spec.ts b/src/views/stage-bars.spec.ts
+index 88c33a6b..9d401ae1 100644
+--- a/src/views/stage-bars.spec.ts
++++ b/src/views/stage-bars.spec.ts
+@@ -53,19 +53,19 @@ describe('runSegments', () => {
+     ]);
+ 
+     expect(segments).toEqual([
+-      { ms: 10_000, tone: 'greenDark' },
+-      { ms: 20_000, tone: 'green' },
+-      { ms: 30_000, tone: 'yellow' },
+-      { ms: 40_000, tone: 'cyan' },
++      { ms: 10_000, tone: 'greenDark', runId: 'r' },
++      { ms: 20_000, tone: 'green', runId: 'r' },
++      { ms: 30_000, tone: 'yellow', runId: 'r' },
++      { ms: 40_000, tone: 'cyan', runId: 'r' },
+     ]);
+   });
+ 
+   it('joins setup to the run after it, and shows it alone until that run starts', () => {
+-    const setup = runFor(5, { kind: 'setup' });
++    const setup = runFor(5, { kind: 'setup', runId: 'setup' });
+ 
+     expect(runSegments([setup, runFor(10), setup])).toEqual([
+-      { ms: 15_000, tone: 'greenDark' },
+-      { ms: 5000, tone: 'green' },
++      { ms: 15_000, tone: 'greenDark', runId: 'r' },
++      { ms: 5000, tone: 'green', runId: 'setup' },
+     ]);
+   });
+ });
+diff --git a/src/views/stage-bars.ts b/src/views/stage-bars.ts
+index 963b433a..e4a75028 100644
+--- a/src/views/stage-bars.ts
++++ b/src/views/stage-bars.ts
+@@ -11,6 +11,8 @@ export type BarTone = Extract<PaletteColor, 'cyan' | 'green' | 'greenDark' | 're
+ export interface BarSegment {
+   readonly ms: number;
+   readonly tone: BarTone;
++  /** The run it stands for; absent when it stands for every run of an agent. */
++  readonly runId?: string;
+ }
+ 
+ /** Follows the cost of a stage while one of its runs is in progress: a run reports its cost when it ends. */
+@@ -25,7 +27,7 @@ export function runSegments(runs: readonly StageRunTiming[]): BarSegment[] {
+     const ms = setupMs + run.addedMs;
+     const joinsNext = run.kind === 'setup' && index < runs.length - 1;
+     if (!joinsNext) {
+-      segments.push({ ms, tone: runTone(run, segments.length) });
++      segments.push({ ms, tone: runTone(run, segments.length), runId: run.runId });
+     }
+     setupMs = joinsNext ? ms : 0;
+   }
+diff --git a/src/views/task-stats.ts b/src/views/task-stats.ts
+index ed116dd6..74dcb6b7 100644
+--- a/src/views/task-stats.ts
++++ b/src/views/task-stats.ts
+@@ -98,6 +98,17 @@ export function tokensLabel({ inputTokens, outputTokens, cacheReadTokens }: RunU
+   return `${compactCount(inputTokens)} in, ${compactCount(outputTokens)} out, ${compactCount(cacheReadTokens)} cache read`;
+ }
+ 
++/** '1.2M in, 950 cache read': only the counts a run reported; undefined when it reported none. */
++export function reportedTokensLabel({ inputTokens, outputTokens, cacheReadTokens }: RunUsage): string | undefined {
++  const counts = [
++    { count: inputTokens, unit: 'in' },
++    { count: outputTokens, unit: 'out' },
++    { count: cacheReadTokens, unit: 'cache read' },
++  ].filter(({ count }) => count !== undefined);
++
++  return counts.length === 0 ? undefined : counts.map(({ count, unit }) => `${compactCount(count)} ${unit}`).join(', ');
++}
++
+ /** From task.createdAt to the endedAt of the last finished exit-0 run of MERGE_STAGE, clamped at 0. */
+ export function timeToMergeMs(task: TaskState): number | undefined {
+   const merged = task.runs
+diff --git a/src/web/run-log-caches.ts b/src/web/run-log-caches.ts
+index 2a5a1f59..6bf870fb 100644
+--- a/src/web/run-log-caches.ts
++++ b/src/web/run-log-caches.ts
+@@ -2,14 +2,17 @@ import type { FactoryAppApi } from '../engine/engine-contracts.js';
+ 
+ import { RunChatCache } from '../views/run-chat-cache.js';
+ import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
++import { RunLogEvidenceCache } from './run-log-evidence-cache.js';
+ 
+ /** Incremental readers of every task's run logs, kept for the server's lifetime so each request reads only new bytes. */
+ export class RunLogCaches {
+   readonly chats: RunChatCache;
++  readonly evidence: RunLogEvidenceCache;
+   readonly links: RunLogLinkScanner;
+ 
+   constructor(app: Pick<FactoryAppApi, 'chatParser' | 'formatLogLine' | 'paths'>) {
+     this.chats = new RunChatCache(app);
++    this.evidence = new RunLogEvidenceCache(app.paths, this.chats);
+     this.links = new RunLogLinkScanner(app);
+   }
+ }
+diff --git a/src/web/run-log-evidence-cache.spec.ts b/src/web/run-log-evidence-cache.spec.ts
+new file mode 100644
+index 00000000..413053cb
+--- /dev/null
++++ b/src/web/run-log-evidence-cache.spec.ts
+@@ -0,0 +1,89 @@
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { describe, expect, it, onTestFinished } from 'vitest';
++
++import type { RunLogEvidence } from '../views/run-explanations.js';
++
++import { FEEDBACK_OPENING } from '../engine/prompt-feedback.js';
++import { FactoryPaths } from '../paths/factory-paths.js';
++import { agentRun, commandRun, FakeFactoryApp } from '../testing/fake-factory-app.js';
++import { RunLogCaches } from './run-log-caches.js';
++
++const startedAt = '2026-01-01T10:00:00.000Z';
++
++/** The evidence of task T-001 over logs in a temp repo, removed when the test ends. */
++class LogScene {
++  readonly app: FakeFactoryApp;
++  readonly evidence: RunLogEvidence;
++
++  constructor() {
++    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-evidence-'));
++
++    onTestFinished(() => {
++      fs.rmSync(root, { recursive: true, force: true });
++    });
++
++    this.app = new FakeFactoryApp(new FactoryPaths(root), []);
++    this.evidence = new RunLogCaches(this.app).evidence.forTask('T-001');
++  }
++
++  write(logPath: string, records: readonly object[]): void {
++    const file = path.join(this.app.paths.taskDir('T-001'), logPath);
++    fs.mkdirSync(path.dirname(file), { recursive: true });
++    fs.writeFileSync(file, records.map(record => `${JSON.stringify(record)}\n`).join(''));
++  }
++}
++
++describe('RunLogEvidenceCache', () => {
++  it('reads the conflicting files and the last line of a failed command', () => {
++    const scene = new LogScene();
++    const run = commandRun('c1', { stage: 'pr', startedAt, exitCode: 1 });
++
++    const lines = [
++      'rebase conflict: b does not rebase cleanly',
++      'a.ts',
++      'b.ts',
++      'commits on origin/main:',
++      'abc Fix',
++      '',
++    ];
++
++    scene.write(
++      run.logPath,
++      lines.map(text => ({ stream: 'stderr', text }))
++    );
++
++    expect(scene.evidence.commandFailure(run)).toEqual({ conflictFiles: ['a.ts', 'b.ts'], lastLine: 'abc Fix' });
++  });
++
++  it('reads the reason of a BLOCKED: line from a command and from an agent', () => {
++    const scene = new LogScene();
++    const command = commandRun('c1', { stage: 'pr', startedAt, exitCode: 1 });
++    const agent = agentRun('a1', { stage: 'build', persona: 'builder', startedAt });
++    scene.write(command.logPath, [{ stream: 'stderr', text: 'BLOCKED: push refused' }]);
++    scene.write(agent.logPath, [{ text: 'Working.' }, { text: 'Done.\nBLOCKED: no key' }]);
++
++    expect(scene.evidence.commandFailure(command).blocked).toBe('push refused');
++    expect(scene.evidence.blockedReason(agent)).toBe('no key');
++  });
++
++  it("reads the feedback in an agent's prompt", () => {
++    const scene = new LogScene();
++    const run = agentRun('a1', { stage: 'build', persona: 'builder', startedAt });
++    const content = `## Task\n\n${FEEDBACK_OPENING}Fix the login.\n`;
++    scene.write(run.logPath, [{ type: 'user', message: { role: 'user', content } }]);
++
++    expect(scene.evidence.feedback(run)).toBe('Fix the login.');
++  });
++
++  it('finds nothing without a log', () => {
++    const scene = new LogScene();
++    const command = commandRun('c1', { stage: 'pr', startedAt, exitCode: 1 });
++    const agent = agentRun('a1', { stage: 'build', persona: 'builder', startedAt });
++
++    expect(scene.evidence.commandFailure(command)).toEqual({});
++    expect(scene.evidence.feedback(agent)).toBeUndefined();
++    expect(scene.evidence.blockedReason(agent)).toBeUndefined();
++  });
++});
+diff --git a/src/web/run-log-evidence-cache.ts b/src/web/run-log-evidence-cache.ts
+new file mode 100644
+index 00000000..3406f74c
+--- /dev/null
++++ b/src/web/run-log-evidence-cache.ts
+@@ -0,0 +1,95 @@
++import path from 'node:path';
++
++import type { FactoryPaths } from '../paths/factory-paths.js';
++import type { RunRecord } from '../tasks/task-state.js';
++import type { RunChatCache } from '../views/run-chat-cache.js';
++import type { CommandFailure, RunLogEvidence } from '../views/run-explanations.js';
++
++import { parseBlockedReason } from '../engine/blocked-report.js';
++import { feedbackOfPrompt } from '../engine/prompt-feedback.js';
++import { parseRebaseConflict } from '../engine/rebase-conflict.js';
++import { RunLogReader } from '../logs/run-log-reader.js';
++import { commandLogText, loggedUserText, shortText } from '../runners/log-format.js';
++
++/** A runner logs its first message at the start, after at most a few lines about the session. */
++const PROMPT_WITHIN_LINES = 5;
++
++function failureIn(lines: readonly string[]): CommandFailure {
++  const conflict = parseRebaseConflict(lines);
++  const blocked = parseBlockedReason(lines);
++  const lastLine = lines.findLast(line => line.trim() !== '');
++
++  return {
++    ...(conflict === undefined ? {} : { conflictFiles: conflict.files }),
++    ...(blocked === undefined ? {} : { blocked }),
++    ...(lastLine === undefined ? {} : { lastLine: shortText(lastLine) }),
++  };
++}
++
++/** Reads why runs failed and what they were asked from their logs, each log once: a failed command writes no more. */
++export class RunLogEvidenceCache {
++  private readonly failures = new Map<string, CommandFailure>();
++  private readonly feedback = new Map<string, string | undefined>();
++
++  constructor(
++    private readonly paths: Pick<FactoryPaths, 'taskDir'>,
++    private readonly chats: RunChatCache
++  ) {}
++
++  forTask(taskId: string): RunLogEvidence {
++    return {
++      commandFailure: run => this.commandFailure(taskId, run),
++      feedback: run => this.feedbackOf(taskId, run),
++      blockedReason: run => this.blockedReason(taskId, run),
++    };
++  }
++
++  private blockedReason(taskId: string, run: RunRecord): string | undefined {
++    const items = this.chats.read(taskId, [run]).flatMap(chat => chat.items);
++    const last = items.findLast(({ kind }) => kind === 'text');
++
++    return last === undefined ? undefined : parseBlockedReason(last.text.split('\n'));
++  }
++
++  private commandFailure(taskId: string, run: RunRecord): CommandFailure {
++    const file = this.fileOf(taskId, run);
++    if (file === undefined) {
++      return {};
++    }
++    const cached = this.failures.get(file);
++    if (cached !== undefined) {
++      return cached;
++    }
++    const failure = failureIn(new RunLogReader(file).readFrom(0).lines.flatMap(raw => commandLogText(raw) ?? []));
++    this.failures.set(file, failure);
++
++    return failure;
++  }
++
++  private feedbackOf(taskId: string, run: RunRecord): string | undefined {
++    const file = run.kind === 'persona' ? this.fileOf(taskId, run) : undefined;
++    if (file === undefined) {
++      return undefined;
++    }
++    if (this.feedback.has(file)) {
++      return this.feedback.get(file);
++    }
++
++    const prompt = new RunLogReader(file)
++      .head(PROMPT_WITHIN_LINES)
++      .map(loggedUserText)
++      .find(text => text !== undefined);
++
++    if (prompt === undefined) {
++      return undefined;
++    }
++    const feedback = feedbackOfPrompt(prompt);
++    this.feedback.set(file, feedback);
++
++    return feedback;
++  }
++
++  private fileOf(taskId: string, { logPath }: RunRecord): string | undefined {
++    return logPath === undefined ? undefined : path.join(this.paths.taskDir(taskId), logPath);
++  }
++}
+diff --git a/src/web/task-detail-response.spec.ts b/src/web/task-detail-response.spec.ts
+index be191f62..7f1008fa 100644
+--- a/src/web/task-detail-response.spec.ts
++++ b/src/web/task-detail-response.spec.ts
+@@ -148,6 +148,21 @@ describe('buildTaskDetailResponse over files', () => {
+     expect(onboarding).not.toEqual(app.config.workflow.stages.map(stage => stage.name));
+   });
+ 
++  it('explains each run', () => {
++    const runs = [
++      RunTimes.run({ stage: 'plan', persona: 'planner', from: 0, to: 60 }),
++      RunTimes.run({ stage: 'plan', persona: 'planner', from: 70, to: 80 }),
++    ];
++
++    app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'running', stage: 'plan', runs })]);
++    app.inbox.set('T-001', [{ type: 'reply', stage: 'plan', text: 'Use tabs.', at: RunTimes.iso(65) }]);
++
++    expect(detail().runs).toEqual({
++      'plan-planner-0': { outcome: 'passed', cause: { kind: 'first' } },
++      'plan-planner-70': { outcome: 'passed', cause: { kind: 'reply', text: 'Use tabs.' } },
++    });
++  });
++
+   describe('with an open run', () => {
+     const runs = [
+       RunTimes.run({ stage: 'plan', persona: 'planner', from: 0, to: 60 }),
+diff --git a/src/web/task-detail-response.ts b/src/web/task-detail-response.ts
+index 6121f123..4b72efcf 100644
+--- a/src/web/task-detail-response.ts
++++ b/src/web/task-detail-response.ts
+@@ -5,6 +5,7 @@ import { conversationRuns, type TaskView } from '../engine/task-view.js';
+ import { buildDecisionLog } from '../tasks/decision-log.js';
+ import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+ import { buildChat } from '../views/chat-model.js';
++import { explainRuns } from '../views/run-explanations.js';
+ import { buildStageTimeline } from '../views/stage-timeline.js';
+ import { findTaskArtifacts } from '../views/task-artifacts.js';
+ import { buildDecisions } from '../views/task-decisions.js';
+@@ -43,6 +44,7 @@ export function buildTaskDetailResponse(
+       taskConfig.workflow.stages.map(stage => stage.name)
+     ),
+     timeline: buildStageTimeline({ view, config: taskConfig, events, now }),
++    runs: explainRuns({ view, config: taskConfig, events, now, logs: logs.evidence.forTask(task.id) }),
+     session: sessionLabel(task),
+   };
+ }
+diff --git a/src/web/web-api-contracts.ts b/src/web/web-api-contracts.ts
+index 6dd34047..6474d457 100644
+--- a/src/web/web-api-contracts.ts
++++ b/src/web/web-api-contracts.ts
+@@ -3,6 +3,7 @@ import type { GateQuestions } from '../tasks/gate-questions.js';
+ import type { ChatEntry } from '../views/chat-model.js';
+ import type { BoardLink } from '../views/gate-boards.js';
+ import type { PullRequestRef } from '../views/pull-request-ref.js';
++import type { RunExplanations } from '../views/run-explanations.js';
+ import type { StageTimeline } from '../views/stage-timeline.js';
+ import type { Artifact } from '../views/task-artifacts.js';
+ import type { StagePersona } from '../views/task-labels.js';
+@@ -74,6 +75,8 @@ export interface TaskDetailResponse extends TaskRow {
+   stats: TaskStats;
+   /** Where the time went, as of this response. */
+   timeline: StageTimeline;
++  /** What each run of view.task.runs did and why it started. */
++  runs: RunExplanations;
+   /** "<session name> (<session id>)" of the latest agent session. */
+   session: string | undefined;
+ }
+diff --git a/web/src/hover-tooltip.tsx b/web/src/hover-tooltip.tsx
+new file mode 100644
+index 00000000..9e11c0ce
+--- /dev/null
++++ b/web/src/hover-tooltip.tsx
+@@ -0,0 +1,75 @@
++import type { ReactNode } from 'react';
++
++import {
++  autoUpdate,
++  flip,
++  FloatingPortal,
++  offset,
++  safePolygon,
++  shift,
++  useDismiss,
++  useFloating,
++  useFocus,
++  useHover,
++  useInteractions,
++  useRole,
++} from '@floating-ui/react';
++import { type CSSProperties, useState } from 'react';
++
++const GAP_PX = 6;
++const EDGE_PX = 8;
++
++export interface HoverTooltipProps {
++  /** Accessible name of the trigger, when its content does not give one. */
++  label?: string;
++  className: string;
++  style?: CSSProperties;
++  content: ReactNode;
++  children?: ReactNode;
++}
++
++/** A button that shows a tooltip while the pointer is on it or it has keyboard focus; Escape closes the tooltip only. */
++export function HoverTooltip({ label, className, style, content, children }: HoverTooltipProps) {
++  const [open, setOpen] = useState(false);
++  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
++  const [tooltip, setTooltip] = useState<HTMLDivElement | null>(null);
++
++  const { floatingStyles, context } = useFloating({
++    open,
++    onOpenChange: setOpen,
++    elements: { reference: trigger, floating: tooltip },
++    placement: 'top',
++    middleware: [offset(GAP_PX), flip(), shift({ padding: EDGE_PX })],
++    whileElementsMounted: autoUpdate,
++  });
++
++  const { getReferenceProps, getFloatingProps } = useInteractions([
++    useHover(context, { handleClose: safePolygon() }),
++    useFocus(context),
++    // Capture runs before the panel's own Escape handler, which would close the whole panel.
++    useDismiss(context, { capture: { escapeKey: true }, bubbles: { escapeKey: false } }),
++    useRole(context, { role: 'tooltip' }),
++  ]);
++
++  return (
++    <>
++      <button
++        type="button"
++        ref={setTrigger}
++        className={className}
++        style={style}
++        aria-label={label}
++        {...getReferenceProps()}
++      >
++        {children}
++      </button>
++      {open && (
++        <FloatingPortal>
++          <div ref={setTooltip} className="tooltip" style={floatingStyles} {...getFloatingProps()}>
++            {content}
++          </div>
++        </FloatingPortal>
++      )}
++    </>
++  );
++}
+diff --git a/web/src/run-tooltip-text.ts b/web/src/run-tooltip-text.ts
+new file mode 100644
+index 00000000..a8b51344
+--- /dev/null
++++ b/web/src/run-tooltip-text.ts
+@@ -0,0 +1,121 @@
++import { format, isSameDay } from 'date-fns';
++
++import type { RunRecord } from '../../src/tasks/task-state.js';
++import type { RunCause, RunExplanation, RunOutcome } from '../../src/views/run-explanations.js';
++
++import { formatDuration } from '../../src/views/duration-label.js';
++import { costLabel, reportedTokensLabel } from '../../src/views/task-stats.js';
++
++const TIME = 'HH:mm:ss';
++const DAY_AND_TIME = `MMM d, ${TIME}`;
++
++export const OUTCOME_LABELS: Readonly<Record<RunOutcome, string>> = {
++  conflict: 'rebase conflict',
++  error: 'error',
++  failed: 'failed',
++  passed: 'passed',
++  running: 'still running',
++  skipped: 'skipped',
++  stopped: 'stopped',
++};
++
++/** A line of the tooltip; a label names what the text is about. */
++export interface TooltipLine {
++  readonly label?: string;
++  readonly text: string;
++}
++
++export interface TimedRunRecord {
++  readonly run: RunRecord;
++  readonly durationMs: number;
++}
++
++function timeLine({ run, durationMs }: TimedRunRecord, { outcome }: RunExplanation): string {
++  const start = new Date(run.startedAt);
++  const started = format(start, DAY_AND_TIME);
++  if (outcome === 'running') {
++    return `${started}, ${formatDuration(durationMs)} so far`;
++  }
++  if (run.endedAt === undefined) {
++    return `started ${started}`;
++  }
++  const end = new Date(run.endedAt);
++
++  return `${started} to ${format(end, isSameDay(start, end) ? TIME : DAY_AND_TIME)}, ${formatDuration(durationMs)}`;
++}
++
++function joined(parts: readonly (string | undefined)[]): TooltipLine[] {
++  const known = parts.filter(part => part !== undefined);
++
++  return known.length === 0 ? [] : [{ text: known.join(', ') }];
++}
++
++function agentLine({ persona, runner, model, effort }: RunRecord): TooltipLine[] {
++  return joined([persona, runner, model, effort === undefined ? undefined : `${effort} effort`]);
++}
++
++function usageLine(run: RunRecord): TooltipLine[] {
++  return joined([run.costUsd === undefined ? undefined : costLabel(run.costUsd), reportedTokensLabel(run)]);
++}
++
++function withDetail(text: string, detail: string | undefined): string {
++  return detail === undefined ? text : `${text}: ${detail}`;
++}
++
++function causeText(cause: RunCause): string {
++  switch (cause.kind) {
++    case 'conflict-fix':
++      return withDetail(
++        `conflict fix, sent back by ${cause.stage}`,
++        cause.files.length === 0 ? undefined : cause.files.join(', ')
++      );
++    case 'escalation':
++      return withDetail('escalation step after a failure', cause.reason);
++    case 'first':
++      return 'first run';
++    case 'follows':
++      return `the task came back from ${cause.stage}`;
++    case 'message':
++      return withDetail('a message from a person', cause.text);
++    case 'reply':
++      return withDetail('a reply from a person', cause.text);
++    case 'resume':
++      return cause.from === undefined ? 'resumed' : `resumed from ${cause.from}`;
++    case 'retry':
++      return withDetail(`ran again after a run that ${RETRY_LABELS[cause.after]}`, cause.reason);
++    case 'sent-back':
++      return [withDetail(`sent back by ${cause.stage}`, cause.reason), ...cause.findings].join('\n');
++  }
++}
++
++const RETRY_LABELS: Readonly<Record<RunOutcome, string>> = {
++  conflict: 'hit a rebase conflict',
++  error: 'ended in an error',
++  failed: 'failed',
++  passed: 'passed',
++  running: 'is still running',
++  skipped: 'was skipped',
++  stopped: 'stopped',
++};
++
++/** What one run did and why, one fact per line; what fac did not record has no line. */
++export function runTooltipLines(timed: TimedRunRecord, explanation: RunExplanation): TooltipLine[] {
++  const { run } = timed;
++  const { cause, reason } = explanation;
++
++  return [
++    { text: timeLine(timed, explanation) },
++    ...agentLine(run),
++    ...usageLine(run),
++    ...(cause === undefined ? [] : [{ label: 'Why it ran', text: causeText(cause) }]),
++    ...(reason === undefined ? [] : [{ label: 'Why it failed', text: reason }]),
++    ...(run.note === undefined ? [] : [{ label: 'Note', text: run.note }]),
++  ];
++}
++
++/** When a stage was skipped and why. */
++export function skipTooltipLine({ startedAt }: RunRecord, { reason }: RunExplanation): TooltipLine {
++  const at = format(new Date(startedAt), DAY_AND_TIME);
++
++  return reason === undefined ? { text: at } : { label: at, text: reason };
++}
+diff --git a/web/src/run-tooltip.tsx b/web/src/run-tooltip.tsx
+new file mode 100644
+index 00000000..c070d634
+--- /dev/null
++++ b/web/src/run-tooltip.tsx
+@@ -0,0 +1,74 @@
++import type { CSSProperties } from 'react';
++
++import type { RunRecord } from '../../src/tasks/task-state.js';
++import type { RunExplanation } from '../../src/views/run-explanations.js';
++
++import { HoverTooltip } from './hover-tooltip.js';
++import {
++  OUTCOME_LABELS,
++  runTooltipLines,
++  skipTooltipLine,
++  type TimedRunRecord,
++  type TooltipLine,
++} from './run-tooltip-text.js';
++
++function TooltipLines({ title, lines }: { title: string; lines: readonly TooltipLine[] }) {
++  return (
++    <>
++      <div className="title">{title}</div>
++      {lines.map(({ label, text }, index) => (
++        <div key={index} className="tooltip-line">
++          {label !== undefined && <span className="muted">{label}: </span>}
++          {text}
++        </div>
++      ))}
++    </>
++  );
++}
++
++export interface RunSegmentProps {
++  /** Such as "build run 3". */
++  name: string;
++  timed: TimedRunRecord;
++  explanation: RunExplanation;
++  className: string;
++  style: CSSProperties;
++}
++
++/** A bar segment that tells what its run did and why. */
++export function RunSegment({ name, timed, explanation, className, style }: RunSegmentProps) {
++  const title = `${name}, ${OUTCOME_LABELS[explanation.outcome]}`;
++
++  return (
++    <HoverTooltip
++      label={title}
++      className={className}
++      style={style}
++      content={<TooltipLines title={title} lines={runTooltipLines(timed, explanation)} />}
++    />
++  );
++}
++
++export interface ExplainedSkip {
++  readonly run: RunRecord;
++  readonly explanation: RunExplanation;
++}
++
++/** A stage's time that tells when and why the stage was skipped; a skipped run has no segment of its own. */
++export function SkippedStageTime({
++  stage,
++  time,
++  skips,
++}: {
++  stage: string;
++  time: string;
++  skips: readonly ExplainedSkip[];
++}) {
++  const lines = skips.map(({ run, explanation }) => skipTooltipLine(run, explanation));
++
++  return (
++    <HoverTooltip className="skipped-time" content={<TooltipLines title={`${stage}, skipped`} lines={lines} />}>
++      {time}
++    </HoverTooltip>
++  );
++}
+diff --git a/web/src/stage-times-card.spec.tsx b/web/src/stage-times-card.spec.tsx
+index f4bae166..65983892 100644
+--- a/web/src/stage-times-card.spec.tsx
++++ b/web/src/stage-times-card.spec.tsx
+@@ -1,11 +1,15 @@
+-import { render, within } from '@testing-library/react';
+-import { describe, expect, it } from 'vitest';
++import { render, screen, within } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { format } from 'date-fns';
++import { describe, expect, it, vi } from 'vitest';
+ 
+-import type { RunRecord } from '../../src/tasks/task-state.js';
++import type { InboxEvent, RunRecord } from '../../src/tasks/task-state.js';
++import type { CommandFailure } from '../../src/views/run-explanations.js';
+ 
+ import { taskView, type TaskViewOptions } from '../../src/testing/fake-factory-app.js';
+ import { RunTimes } from '../../src/testing/run-times.js';
+ import { TastingWorkflow } from '../../src/testing/tasting-workflow.js';
++import { explainRuns } from '../../src/views/run-explanations.js';
+ import { buildStageTimeline } from '../../src/views/stage-timeline.js';
+ import { StageTimesCard } from './stage-times-card.js';
+ 
+@@ -15,19 +19,32 @@ function tasted(persona: string, [from, to]: readonly [number, number], record:
+   return run({ stage: 'taste', persona, round: 1, verdict: 'pass', from, to, ...record });
+ }
+ 
++interface Scene extends TaskViewOptions {
++  readonly events?: readonly InboxEvent[];
++  /** What the log of every failed command says. */
++  readonly failure?: CommandFailure;
++}
++
+ /** The card of a task in the cook, taste, plate, serve workflow. */
+ class TimesCard {
+   private constructor(readonly root: HTMLElement) {}
+ 
+-  static render(task: TaskViewOptions, now: number): TimesCard {
+-    const timeline = buildStageTimeline({
+-      view: taskView('T-001', task),
+-      config: new TastingWorkflow().config(),
+-      events: [],
+-      now: RunTimes.at(now),
+-    });
++  static render({ events = [], failure = {}, ...task }: Scene, now: number): TimesCard {
++    const view = taskView('T-001', task);
++    const input = { view, config: new TastingWorkflow().config(), events, now: RunTimes.at(now) };
+ 
+-    return new TimesCard(render(<StageTimesCard timeline={timeline} tone="cyan" />).container);
++    const logs = { commandFailure: () => failure, feedback: () => undefined, blockedReason: () => undefined };
++
++    const card = (
++      <StageTimesCard
++        timeline={buildStageTimeline(input)}
++        runs={view.task.runs}
++        explanations={explainRuns({ ...input, logs })}
++        tone="cyan"
++      />
++    );
++
++    return new TimesCard(render(card).container);
+   }
+ 
+   bar(name: string): HTMLElement | null {
+@@ -61,6 +78,14 @@ class TimesCard {
+   table(): HTMLElement {
+     return within(this.root).getByRole('table', { name: 'Stage times' });
+   }
++
++  /** Points at the button and reads the lines of the tooltip it opens. */
++  async tooltipOf(name: string): Promise<(string | null)[]> {
++    await userEvent.hover(within(this.root).getByRole('button', { name }));
++    const tooltip = await screen.findByRole('tooltip');
++
++    return [...tooltip.children].map(line => line.textContent);
++  }
+ }
+ 
+ /** cook, a taste that fails, cook again, and a second taste in progress. */
+@@ -138,9 +163,9 @@ describe('StageTimesCard rows', () => {
+       'serve',
+     ]);
+ 
+-    expect(card.cells('salt')).toEqual(['salt', '10s', '', 'passed']);
+-    expect(card.cells('heat')).toEqual(['heat', '20s', '', 'running']);
+-    expect(card.cells('sour')).toEqual(['sour', '-', '', 'waiting']);
++    expect(card.cells('salt')).toEqual(['salt', '10s', '', '', 'passed']);
++    expect(card.cells('heat')).toEqual(['heat', '20s', '', '', 'running']);
++    expect(card.cells('sour')).toEqual(['sour', '-', '', '', 'waiting']);
+     expect(card.fills('heat')).toEqual(['fill-cyan']);
+     expect(card.row('salt').querySelector('.agent-state-passed')).not.toBeNull();
+     expect(card.row('heat').querySelector('.agent-state-running')).not.toBeNull();
+@@ -174,13 +199,123 @@ describe('StageTimesCard rows', () => {
+     const card = TimesCard.render({ status: 'ready', stage: 'cook' }, 0);
+ 
+     expect(['cook', 'taste', 'plate', 'serve'].map(name => card.cells(name))).toEqual([
+-      ['cook', '-', '-', ''],
+-      ['taste', '-', '-', ''],
+-      ['plate', '-', '-', ''],
+-      ['serve', '-', '-', ''],
++      ['cook', '-', '-', '', ''],
++      ['taste', '-', '-', '', ''],
++      ['plate', '-', '-', '', ''],
++      ['serve', '-', '-', '', ''],
+     ]);
+ 
+     expect(card.root.querySelectorAll('.stage-bar, .stage-legend')).toHaveLength(0);
+     expect(card.root.textContent).toContain('0s working, 0s waiting, cost -');
+   });
+ });
++
++function clock(seconds: number): string {
++  return format(RunTimes.at(seconds), 'HH:mm:ss');
++}
++
++function dayAndClock(seconds: number): string {
++  return format(RunTimes.at(seconds), 'MMM d, HH:mm:ss');
++}
++
++describe('StageTimesCard tooltips', () => {
++  it('tells what a run was, what it used and why it ran', async () => {
++    const chef = {
++      runner: 'claude',
++      model: 'opus',
++      effort: 'low',
++      costUsd: 1.2,
++      inputTokens: 1200,
++      outputTokens: 300,
++      note: 'Started a new session',
++    } as const;
++
++    const card = TimesCard.render(
++      {
++        status: 'running',
++        stage: 'taste',
++        runs: [
++          run({ stage: 'cook', persona: 'chef', from: 0, to: 60 }),
++          tasted('heat', [60, 70], { verdict: 'fail' }),
++          run({ stage: 'cook', persona: 'chef', from: 70, to: 135, ...chef }),
++        ],
++      },
++      180
++    );
++
++    expect(await card.tooltipOf('cook run 2, passed')).toEqual([
++      'cook run 2, passed',
++      `${dayAndClock(70)} to ${clock(135)}, 1m05s`,
++      'chef, claude, opus, low effort',
++      '$1.20, 1.2K in, 300 out',
++      'Why it ran: sent back by taste: heat verdict FAIL',
++      'Note: Started a new session',
++    ]);
++  });
++
++  it('leaves out what is not recorded', async () => {
++    const card = TimesCard.render({ status: 'running', stage: 'plate', runs: [run({ stage: 'plate', from: 0 })] }, 30);
++
++    expect(await card.tooltipOf('plate run 1, still running')).toEqual([
++      'plate run 1, still running',
++      `${dayAndClock(0)}, 30s so far`,
++      'Why it ran: first run',
++    ]);
++  });
++
++  it('names the conflicting files of a run and of the fix that followed', async () => {
++    const scene: Scene = {
++      status: 'running',
++      stage: 'cook',
++      runs: [
++        run({ stage: 'cook', persona: 'chef', from: 0, to: 60 }),
++        run({ stage: 'plate', from: 60, to: 70, exitCode: 1 }),
++        run({ stage: 'cook', persona: 'chef', from: 70, to: 80 }),
++      ],
++      failure: { conflictFiles: ['a.ts', 'b.ts'] },
++    };
++
++    const card = TimesCard.render(scene, 90);
++
++    expect((await card.tooltipOf('plate run 1, rebase conflict')).at(-1)).toBe(
++      'Why it failed: conflicting files: a.ts, b.ts'
++    );
++
++    await userEvent.unhover(within(card.root).getByRole('button', { name: 'plate run 1, rebase conflict' }));
++
++    expect((await card.tooltipOf('cook run 2, passed')).at(-1)).toBe(
++      'Why it ran: conflict fix, sent back by plate: a.ts, b.ts'
++    );
++  });
++
++  it('says why a stage without a bar was skipped', async () => {
++    const skipped = run({
++      stage: 'plate',
++      kind: 'skipped',
++      from: 60,
++      to: 60,
++      skipReason: 'size small is not in [large]',
++    });
++
++    const card = TimesCard.render({ status: 'running', stage: 'serve', runs: [skipped] }, 90);
++
++    expect(card.bar('plate')).toBeNull();
++    expect(await card.tooltipOf('-')).toEqual(['plate, skipped', `${dayAndClock(60)}: size small is not in [large]`]);
++  });
++
++  it('opens on keyboard focus, and Escape closes it alone', async () => {
++    const onKeyDown = vi.fn();
++    const card = TimesCard.render(SENT_BACK, 180);
++    card.root.addEventListener('keydown', onKeyDown);
++
++    await userEvent.tab();
++    expect((await screen.findByRole('tooltip')).textContent).toContain('cook run 1, passed');
++
++    await userEvent.keyboard('{Escape}');
++    expect(screen.queryByRole('tooltip')).toBeNull();
++    expect(onKeyDown).not.toHaveBeenCalled();
++
++    await userEvent.tab();
++    expect((await screen.findByRole('tooltip')).textContent).toContain('cook run 2, passed');
++  });
++});
+diff --git a/web/src/stage-times-card.tsx b/web/src/stage-times-card.tsx
+index e01b520a..079c8370 100644
+--- a/web/src/stage-times-card.tsx
++++ b/web/src/stage-times-card.tsx
+@@ -1,3 +1,7 @@
++import type { ReactNode } from 'react';
++
++import type { RunRecord } from '../../src/tasks/task-state.js';
++import type { RunExplanations } from '../../src/views/run-explanations.js';
+ import type { StageAgentTiming, StageTimeline, StageTiming } from '../../src/views/stage-timeline.js';
+ import type { Tone } from './task-row-view.js';
+ 
+@@ -15,11 +19,11 @@ import {
+ } from '../../src/views/stage-bars.js';
+ import { costLabel } from '../../src/views/task-stats.js';
+ import { DetailCard } from './detail-card.js';
++import { type ExplainedSkip, RunSegment, SkippedStageTime } from './run-tooltip.js';
+ 
+ const TITLE = 'Stage times';
+ const NO_TIME = '-';
+-/** The columns a screen reader finds; the bars are hidden from it. */
+-const COLUMN_COUNT = 4;
++const COLUMN_COUNT = 5;
+ 
+ const LEGEND: readonly { readonly tones: readonly BarTone[]; readonly label: string }[] = [
+   { tones: ['greenDark', 'green'], label: 'one shade per run' },
+@@ -27,6 +31,12 @@ const LEGEND: readonly { readonly tones: readonly BarTone[]; readonly label: str
+   { tones: ['cyan'], label: 'running' },
+ ];
+ 
++/** The task's runs, with what each did and why. */
++interface RunRecords {
++  readonly runs: readonly RunRecord[];
++  readonly explanations: RunExplanations;
++}
++
+ interface BarProps {
+   readonly segments: readonly BarSegment[];
+   readonly wallMs: number | undefined;
+@@ -34,13 +44,17 @@ interface BarProps {
+   readonly longestMs: number;
+ }
+ 
+-function Bar({ segments, wallMs = 0, longestMs }: BarProps) {
++function barWidth({ wallMs = 0, longestMs }: Pick<BarProps, 'longestMs' | 'wallMs'>): string {
++  return `${(wallMs / longestMs) * 100}%`;
++}
++
++function AgentBar({ segments, ...scale }: BarProps) {
+   if (segments.length === 0) {
+     return null;
+   }
+ 
+   return (
+-    <span className="stage-bar" aria-hidden="true" style={{ width: `${(wallMs / longestMs) * 100}%` }}>
++    <span className="stage-bar" aria-hidden="true" style={{ width: barWidth(scale) }}>
+       {segments.map(({ ms, tone }, index) => (
+         <span key={index} className={`fill-${tone}`} style={{ flexGrow: ms }} />
+       ))}
+@@ -48,10 +62,58 @@ function Bar({ segments, wallMs = 0, longestMs }: BarProps) {
+   );
+ }
+ 
+-function TimeCell({ wallMs, tone }: { wallMs: number | undefined; tone: string }) {
++/** One focusable segment per run. */
++function RunBar({ stage, records, longestMs }: { stage: StageTiming; records: RunRecords; longestMs: number }) {
++  const segments = runSegments(stage.runs);
++  if (segments.length === 0) {
++    return null;
++  }
++
++  return (
++    <span className="stage-bar" style={{ width: barWidth({ wallMs: stage.wallMs, longestMs }) }}>
++      {segments.map(({ ms, tone, runId }, index) => {
++        const shape = { className: `fill-${tone}`, style: { flexGrow: ms } };
++        const run = records.runs.find(candidate => candidate.runId === runId);
++        const timing = stage.runs.find(candidate => candidate.runId === runId);
++        const explanation = runId === undefined ? undefined : records.explanations[runId];
++        if (run === undefined || timing === undefined || explanation === undefined) {
++          return <span key={index} {...shape} />;
++        }
++        const name = `${stage.stage} run ${index + 1}${run.kind === 'setup' ? ' (setup)' : ''}`;
++
++        return (
++          <RunSegment
++            key={index}
++            name={name}
++            timed={{ run, durationMs: timing.durationMs }}
++            explanation={explanation}
++            {...shape}
++          />
++        );
++      })}
++    </span>
++  );
++}
++
++function explainedSkips(stage: string, { runs, explanations }: RunRecords): ExplainedSkip[] {
++  return runs.flatMap(run => {
++    const explanation = explanations[run.runId];
++
++    return run.stage === stage && explanation?.outcome === 'skipped' ? [{ run, explanation }] : [];
++  });
++}
++
++interface TimeCellProps {
++  wallMs: number | undefined;
++  tone: string;
++  /** Shows the time, e.g. with a tooltip; absent: as plain text. */
++  children?: (time: string) => ReactNode;
++}
++
++function TimeCell({ wallMs, tone, children = time => time }: TimeCellProps) {
+   return (
+     <span role="cell" className={`stage-time ${wallMs === undefined ? 'muted' : tone}`}>
+-      {wallMs === undefined ? NO_TIME : formatDuration(wallMs)}
++      {children(wallMs === undefined ? NO_TIME : formatDuration(wallMs))}
+     </span>
+   );
+ }
+@@ -67,19 +129,31 @@ function CostCell({ stage, tone }: { stage: StageTiming; tone: string }) {
+   );
+ }
+ 
+-function StageRow({ stage, tone, longestMs }: { stage: StageTiming; tone: Tone; longestMs: number }) {
++interface StageRowProps {
++  stage: StageTiming;
++  tone: Tone;
++  longestMs: number;
++  records: RunRecords;
++}
++
++function StageRow({ stage, tone, longestMs, records }: StageRowProps) {
+   const isCurrent = stage.state === 'current';
+   const currentTone = `stage-current text-${tone}`;
+   const valueTone = isCurrent ? currentTone : '';
++  const skips = explainedSkips(stage.stage, records);
+ 
+   return (
+     <div className="stage-row" role="row" aria-current={isCurrent ? 'step' : undefined}>
+       <span role="cell" className={`stage-name ${isCurrent ? currentTone : `stage-${stage.state}`}`}>
+         {stage.stage}
+       </span>
+-      <TimeCell wallMs={stage.wallMs} tone={valueTone} />
++      <TimeCell wallMs={stage.wallMs} tone={valueTone}>
++        {time => (skips.length === 0 ? time : <SkippedStageTime stage={stage.stage} time={time} skips={skips} />)}
++      </TimeCell>
+       <CostCell stage={stage} tone={valueTone} />
+-      <Bar segments={runSegments(stage.runs)} wallMs={stage.wallMs} longestMs={longestMs} />
++      <span role="cell" className="stage-runs">
++        <RunBar stage={stage} records={records} longestMs={longestMs} />
++      </span>
+       <span role="cell" className="stage-remark muted">
+         {stageRemark(stage)}
+       </span>
+@@ -95,7 +169,9 @@ function AgentRow({ agent, longestMs }: { agent: StageAgentTiming; longestMs: nu
+       </span>
+       <TimeCell wallMs={agent.wallMs} tone="" />
+       <span role="cell" className="stage-cost" />
+-      <Bar segments={agentSegments(agent)} wallMs={agent.wallMs} longestMs={longestMs} />
++      <span role="cell" className="stage-runs">
++        <AgentBar segments={agentSegments(agent)} wallMs={agent.wallMs} longestMs={longestMs} />
++      </span>
+       <span role="cell" className={`stage-remark agent-state-${agent.state}`}>
+         {agent.state}
+       </span>
+@@ -103,12 +179,12 @@ function AgentRow({ agent, longestMs }: { agent: StageAgentTiming; longestMs: nu
+   );
+ }
+ 
+-function StageRows({ stage, tone, longestMs }: { stage: StageTiming; tone: Tone; longestMs: number }) {
++function StageRows({ stage, tone, longestMs, records }: StageRowProps) {
+   const detail = currentStageDetail(stage);
+ 
+   return (
+     <>
+-      <StageRow stage={stage} tone={tone} longestMs={longestMs} />
++      <StageRow stage={stage} tone={tone} longestMs={longestMs} records={records} />
+       {detail !== undefined && (
+         <div className="stage-row" role="row">
+           <span role="cell" aria-colspan={COLUMN_COUNT} className="stage-detail muted">
+@@ -131,6 +207,7 @@ function ColumnHeaders() {
+       <span role="columnheader" className="stage-cost">
+         Cost
+       </span>
++      <span role="columnheader">Runs</span>
+       <span role="columnheader">Notes</span>
+     </div>
+   );
+@@ -155,12 +232,15 @@ function Legend() {
+ 
+ export interface StageTimesCardProps {
+   timeline: StageTimeline;
++  /** The task's runs, as in its state. */
++  runs: readonly RunRecord[];
++  explanations: RunExplanations;
+   /** Color of the current stage's name; the value `statusTone(view)` gives the stage strip. */
+   tone: Tone;
+ }
+ 
+ /** Where the task's time went: a row per stage with a bar that has one segment per run, all on one scale. */
+-export function StageTimesCard({ timeline, tone }: StageTimesCardProps) {
++export function StageTimesCard({ timeline, runs, explanations, tone }: StageTimesCardProps) {
+   const { stages } = timeline;
+   const longestMs = Math.max(1, ...stages.map(({ wallMs }) => wallMs ?? 0));
+   const hasRun = stages.some(({ wallMs }) => wallMs !== undefined);
+@@ -171,7 +251,13 @@ export function StageTimesCard({ timeline, tone }: StageTimesCardProps) {
+         <div className="stage-times mono" role="table" aria-label={TITLE}>
+           <ColumnHeaders />
+           {stages.map(stage => (
+-            <StageRows key={stage.stage} stage={stage} tone={tone} longestMs={longestMs} />
++            <StageRows
++              key={stage.stage}
++              stage={stage}
++              tone={tone}
++              longestMs={longestMs}
++              records={{ runs, explanations }}
++            />
+           ))}
+         </div>
+         {hasRun && <Legend />}
+diff --git a/web/src/styles.css b/web/src/styles.css
+index 810347bf..425e53de 100644
+--- a/web/src/styles.css
++++ b/web/src/styles.css
+@@ -518,8 +518,12 @@ tr.selected td:first-child {
+   white-space: nowrap;
+ }
+ 
+-.stage-bar {
++.stage-runs {
+   grid-column: 4;
++  min-width: 0;
++}
++
++.stage-bar {
+   display: flex;
+   gap: 1px;
+   height: 12px;
+@@ -527,11 +531,56 @@ tr.selected td:first-child {
+   margin-top: 4px;
+ }
+ 
+-.stage-bar > span {
++.stage-bar > * {
+   flex: 0 0 0;
+   min-width: 3px;
+ }
+ 
++.stage-bar > button {
++  appearance: none;
++  height: 100%;
++  margin: 0;
++  padding: 0;
++  border: 0;
++  border-radius: 0;
++}
++
++.stage-bar > button:focus-visible,
++.skipped-time:focus-visible {
++  outline: 2px solid var(--bright);
++  outline-offset: 1px;
++}
++
++.skipped-time {
++  margin: 0;
++  padding: 0;
++  border: 0;
++  background: none;
++  color: inherit;
++  font: inherit;
++  text-decoration: underline dotted;
++  text-underline-offset: 3px;
++}
++
++.tooltip {
++  z-index: 10;
++  box-sizing: border-box;
++  width: max-content;
++  max-width: min(480px, calc(100vw - 16px));
++  max-height: 60dvh;
++  overflow-y: auto;
++  padding: 8px 10px;
++  border: 1px solid var(--border);
++  border-radius: 4px;
++  background: var(--ink);
++  font-size: 12px;
++  overflow-wrap: anywhere;
++}
++
++.tooltip-line {
++  white-space: pre-line;
++}
++
+ .stage-remark {
+   grid-column: 5;
+   overflow-wrap: break-word;
+@@ -609,7 +658,7 @@ tr.selected td:first-child {
+     display: none;
+   }
+ 
+-  .stage-bar {
++  .stage-runs {
+     grid-column: 3;
+   }
+ 
+diff --git a/web/src/task-detail-panel.tsx b/web/src/task-detail-panel.tsx
+index b3092a75..4b5e278f 100644
+--- a/web/src/task-detail-panel.tsx
++++ b/web/src/task-detail-panel.tsx
+@@ -61,7 +61,12 @@ function statsLine(stats: TaskStats): string {
+ function DetailCards({ detail }: { detail: TaskDetailResponse }) {
+   return (
+     <>
+-      <StageTimesCard timeline={detail.timeline} tone={statusTone(detail.view)} />
++      <StageTimesCard
++        timeline={detail.timeline}
++        runs={detail.view.task.runs}
++        explanations={detail.runs}
++        tone={statusTone(detail.view)}
++      />
+       <div className="grid2">
+         <DetailCard title="Brief" empty={detail.briefMarkdown === '' ? 'No brief.md yet.' : undefined}>
+           <BriefMarkdown source={detail.briefMarkdown} />

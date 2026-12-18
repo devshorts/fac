@@ -855,6 +855,46 @@ pull request may still have the old one; run the same command again.
 - **`fac: command not found` after building**: rerun `pnpm link --global` and check that
   pnpm's global bin directory is on PATH (`pnpm bin --global`).
 
+## Evals
+
+Evals measure a persona: they run it on saved cases where the right answer is known. Run them after you edit a persona,
+or to compare models. They call paid models.
+
+`fac evals` starts [promptfoo](https://www.promptfoo.dev/docs/configuration/guide/) on a folder with a
+`promptfooconfig.yaml`; options after `--` go to `promptfoo eval`. fac adds two providers: one runs a persona on a
+case, and one lets promptfoo's `llm-rubric` judge through the Claude CLI. Copy [this repo's config](evals/promptfooconfig.yaml)
+to start your own.
+
+```sh
+fac evals evals
+fac evals evals -- --filter-metadata persona=reviewer --repeat 3
+fac evals view    # compare past runs in the browser
+```
+
+A case is a promptfoo test plus the files that the persona works on:
+
+```
+evals/reviewer/footer-still-cut/
+  case.yaml      the test: vars (case, persona, base commit) and assertions
+  task/          files for the task folder, e.g. brief.md
+  change.patch   the work to review; leave it out for a persona that runs before the build
+  hidden/        files copied over the worktree after the persona is done, e.g. specs that judge its code
+```
+
+fac runs the persona in a temporary repository that holds only the base commit and the patch, so it cannot read the
+later fix. The prompt, model, setup and limits are those of the persona's stage in the `.factory` of the checkout that
+holds the cases. Two optional vars: `factoryVars` replaces workflow vars, and `verify` is a command to run at the end.
+
+The assertions see one text: a `# FILE: <name>` section for each task file the persona wrote, `# CHANGES` with its diff,
+`# VERIFY: exit code <n>`, and `# FINAL MESSAGE`.
+
+`fac evals` exits with 100 when a run fails an assertion. Set `PROMPTFOO_PASS_RATE_THRESHOLD=80` to accept 80%. In CI,
+check out the full history, because the cases start from old commits. History and logs are in `.factory/eval-runs/`,
+which git ignores.
+
+To run the Claude personas and the judge on Amazon Bedrock, set `CLAUDE_CODE_USE_BEDROCK=1`, AWS credentials and the
+model ids. Pin the ids, or Claude Code picks older models.
+
 ## Tests
 
 `pnpm test` runs one suite at a time across the worktrees of this repo: a second run waits until the first ends, or

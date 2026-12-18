@@ -1,0 +1,16 @@
+description: 'The title names a layout change that the request never asks for'
+vars:
+  case: intake/label-not-layout
+  persona: intake
+  base: 4b82d52c1f7965a7159ed409dbbcb62f16365ab5
+metadata:
+  persona: intake
+  why: 'The title is copied from the parent task. The only item in the body is a one-line label change.'
+  source: 'T-118, original request'
+assert:
+  - type: regex
+    value: '\n\W*SIZE:\W*SMALL'
+  - type: llm-rubric
+    value: "The brief's scope is the footer label, its specs and one new test; it does not ask for the task list to be stacked above the detail pane."
+  - type: llm-rubric
+    value: 'An acceptance criterion asks for a test that renders the footer at 120 columns.'

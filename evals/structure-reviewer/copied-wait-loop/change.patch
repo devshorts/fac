@@ -1,0 +1,1649 @@
+diff --git a/README.md b/README.md
+index 5d60e9ec..0cadf1fa 100644
+--- a/README.md
++++ b/README.md
+@@ -238,6 +238,12 @@ fac pause T-001 --reason "waits for T-011" # the note records who paused and why
+ 
+ `fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`.
+ 
++`fac rename T-001 New title` changes a task's title in any status, also while its agent works, without
++starting a queued task. It also changes the title of an open pull request, and the heading of `brief.md`
++while that still holds the old title. The id, the place in the queue, the branch, the worktree and the
++task folder stay the same. When it exits 1 with a `gh` error, the task has its new title and the pull
++request does not; run the same command again.
++
+ ## Troubleshooting
+ 
+ - **"No .factory/factory.yaml here; run `fac init`"**: run fac inside a repo where `fac init` has run.
+diff --git a/docs/PLAN.md b/docs/PLAN.md
+index 8af2972c..0d05c558 100644
+--- a/docs/PLAN.md
++++ b/docs/PLAN.md
+@@ -124,7 +124,8 @@ runUntilRest:
+   needsHuman from signals. Non-zero exit -> error. stopped -> stopped.
+ - During a run, RunChannel.takeMessages() drains `message` events from the inbox (advancing inboxCursor in state);
+   control() returns pause/stop when such events appear (consume them; pause then lands as status paused after the
+-  run, the stage is NOT advanced: re-run on resume).
++  run, the stage is NOT advanced: re-run on resume). A `rename` event is applied as soon as the channel reads it, so
++  the title is saved while the run goes on and the agent hears nothing.
+ - Command stage: ShellRunner in worktree with buildCommandEnv; exit 0 pass, else fail with failureContext = tail,
+   or conflict with failureContext = the conflict report when the run log has a `rebase conflict:` line.
+ - Cleanup stage: refuse if dirty -> fail "worktree has uncommitted changes"; else removeWorktree.
+@@ -147,6 +148,10 @@ runUntilRest:
+   and whose dependencies are done while fewer than `maxParallel` tasks have a live driver. fac applies it after
+   `fac new`, after every queue write, at dashboard launch, and whenever a driver's task rests; no daemon runs.
+   `resume` on a queued task starts it at once.
++- Rename: the newest `rename` event in the inbox is the title the task should have. A live driver saves it; without one
++  rename takes the driver lock and saves the title itself, so a queued task is not started. It also replaces the
++  brief.md heading when that still holds the old title, keeping the file's modification time so the edit never counts
++  as a persona's write, and then edits the title of the open PR.
+ - Mutating calls validate status and throw FactoryError with a hint (e.g. approve when not awaiting_gate).
+ - ensureDriver spawns `deps.driverArgv + ['drive', id]` detached, cwd repoRoot, stdout/stderr appended to driver.log,
+   `unref()`.
+@@ -168,7 +173,9 @@ Every command and option has a description and an example in its help.
+ the inbox; one task oldest first, or every task newest first),
+ `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
+ current gate's boards published), `fac say <id> <text...>`,
+-`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`, `fac clean <id> [--force]`,
++`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`,
++`fac rename <id> <title...>` (changes the title in any status and the open PR's title; branch, worktree and folder
++keep their names; exits 1 when the PR edit fails, rerun to retry), `fac clean <id> [--force]`,
+ `fac cancel <id> [--reason <text>] [--source cli|skill]` (stops the driver, marks the task cancelled, drops it from
+ its dependents, removes the worktree and branch, closes the open PR and deletes the remote branch; rerun to retry a
+ failed step), `fac delete <id>` (removes the folder of a cancelled or done task and names the local
+diff --git a/skill/SKILL.md b/skill/SKILL.md
+index 793e8c5b..dad2635e 100644
+--- a/skill/SKILL.md
++++ b/skill/SKILL.md
+@@ -191,6 +191,7 @@ fac pause <id> --source skill --reason "<why>"   # stop after the current turn;
+ fac stop <id>              # kill the run now; the task pauses
+ fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
+ fac resume <id> --from <stage>   # send a paused, blocked or failed task back to this or an earlier stage
++fac rename <id> <new title>   # change the title in any status, also while the agent works; never starts a queued task
+ fac cancel <id> --source skill --reason "<why>"   # end a task for good: removes worktree, branch, PR and remote branch
+ fac delete <id>            # remove the folder of a cancelled or done task; its worktree must be gone
+ ```
+@@ -198,6 +199,9 @@ fac delete <id>            # remove the folder of a cancelled or done task; its
+ Cancel discards the task's uncommitted and unmerged work, so run it only when the user asks to cancel that task.
+ Rerun `fac cancel` when a step failed (it exits 1 and names the step); it repeats only what did not finish.
+ 
++Rename also changes the title of the open PR and the `brief.md` heading that still holds the old title. The branch,
++worktree and task folder keep their names. When `fac rename` exits 1 with a `gh` error, run the same command again.
++
+ For `blocked` or `failed` tasks, read `task.note`, the last log (below) and the stage's
+ files, explain the cause, and let the user choose: resume, resume from an earlier stage, reply with guidance, or
+ stop. When the failure needs an earlier stage to run again (a pr rebase conflict needs build), offer
+diff --git a/src/cli/program.spec.ts b/src/cli/program.spec.ts
+index 9efcfd64..ee4a784f 100644
+--- a/src/cli/program.spec.ts
++++ b/src/cli/program.spec.ts
+@@ -107,6 +107,17 @@ describe('fac help', () => {
+     expect(examplesBlock(help)).toContain('fac resume T-003 --from build');
+   });
+ 
++  it('prints rename help with examples', async () => {
++    let text = '';
++    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
++
++    await helpProgram.parseAsync(['help', 'rename'], { from: 'user' });
++
++    expect(text).toContain('Usage: fac rename [options] <id> <title...>');
++    expect(text).toContain("Change a task's title");
++    expect(examplesBlock(text).match(/\$ fac rename/g)).toHaveLength(2);
++  });
++
+   it('prints graph help with its options and examples, and lists graph under Inspect', async () => {
+     let text = '';
+     const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
+diff --git a/src/cli/steering-commands.spec.ts b/src/cli/steering-commands.spec.ts
+index d53f8658..24c1a20f 100644
+--- a/src/cli/steering-commands.spec.ts
++++ b/src/cli/steering-commands.spec.ts
+@@ -1,9 +1,11 @@
+ import fs from 'node:fs';
+-import { afterEach, describe, expect, it } from 'vitest';
++import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+ 
+ import { FactoryError } from '../engine/errors.js';
++import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+ import { anyString } from '../testing/asymmetric-matchers.js';
+ import { DriverHarness } from '../testing/driver-harness.js';
++import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
+ import { RecordingCliContext } from '../testing/recording-cli-context.js';
+ import { buildProgram } from './program.js';
+ 
+@@ -224,6 +226,127 @@ describe('fac cancel', () => {
+   });
+ });
+ 
++/** A repo with one held task titled "Add login", whose gh answers per `options`. */
++class RenameRepo {
++  readonly context: RecordingCliContext;
++  readonly gh: GhStub;
++  readonly h: DriverHarness;
++  readonly taskId: string;
++
++  constructor(options: GhStubOptions = {}) {
++    this.gh = GhStub.create(options);
++
++    this.h = DriverHarness.create({
++      workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
++      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
++      pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
++    });
++
++    onTestFinished(() => {
++      this.h.dispose();
++      this.gh.remove();
++    });
++
++    this.taskId = this.h.newTask('Add login').id;
++    this.context = new RecordingCliContext(this.h.app);
++  }
++
++  /** Runs a command and returns the lines it printed to stdout. */
++  async run(...args: string[]): Promise<string[]> {
++    const before = this.context.out.length;
++    await buildProgram(this.context).parseAsync(args, { from: 'user' });
++
++    return this.context.out.slice(before);
++  }
++
++  /** Everything a rename may write. */
++  written() {
++    return {
++      state: this.h.task(this.taskId),
++      brief: this.h.taskFile(this.taskId, 'brief.md'),
++      inbox: this.h.app.inboxEvents(this.taskId),
++    };
++  }
++}
++
++describe('fac rename', () => {
++  it('renames a task from an unquoted title', async () => {
++    const repo = new RenameRepo();
++
++    const printed = await repo.run('rename', repo.taskId, 'New', 'title');
++
++    expect(printed).toEqual(['Renamed T-001: New title']);
++    expect(repo.context.exitCodes).toEqual([]);
++    const status = (await repo.run('status', repo.taskId, '--json')).join('\n');
++    expect(JSON.parse(status)).toMatchObject([{ task: { id: 'T-001', title: 'New title' } }]);
++  });
++
++  it.each(['status', 'queue'])('%s shows the new title', async command => {
++    const repo = new RenameRepo();
++
++    await repo.run('rename', repo.taskId, 'New title');
++
++    const text = (await repo.run(command)).join('\n');
++
++    expect(text).toContain('New title');
++    expect(text).not.toContain('Add login');
++  });
++
++  it('trims the title', async () => {
++    const repo = new RenameRepo();
++
++    expect(await repo.run('rename', repo.taskId, '  New title  ')).toEqual(['Renamed T-001: New title']);
++    expect(repo.written().state.title).toBe('New title');
++  });
++
++  it.each(['', '  '])('rejects the blank title %j and changes nothing', async title => {
++    const repo = new RenameRepo();
++    const before = repo.written();
++
++    const renaming = repo.run('rename', repo.taskId, title);
++
++    await expect(renaming).rejects.toThrow(FactoryError);
++    await expect(renaming).rejects.toThrow(/^A task needs a title, e\.g\. fac rename T-001 "Add dark mode"$/);
++    expect(repo.written()).toEqual(before);
++  });
++
++  it('rejects an unknown id', async () => {
++    const repo = new RenameRepo();
++
++    const renaming = repo.run('rename', 'T-999', 'New title');
++
++    await expect(renaming).rejects.toThrow(FactoryError);
++    await expect(renaming).rejects.toThrow('No task T-999');
++  });
++
++  it('names the pull request it renamed', async () => {
++    const repo = new RenameRepo({ prNumber: 23 });
++
++    expect(await repo.run('rename', repo.taskId, 'New title')).toEqual(['Renamed T-001: New title', 'Renamed PR #23.']);
++  });
++
++  it('keeps the title, names gh pr edit and exits 1 when the edit fails; a rerun retries it', async () => {
++    const repo = new RenameRepo({ prNumber: 23, failPrEdit: true });
++
++    const first = await repo.run('rename', repo.taskId, 'New title');
++
++    expect(first).toEqual(['Renamed T-001: New title']);
++
++    expect(repo.context.err).toEqual(['gh pr edit 23 failed: could not edit. Run the same command again to retry.']);
++
++    expect(repo.context.exitCodes).toEqual([1]);
++    expect(repo.written().state.title).toBe('New title');
++
++    repo.gh.update({ prNumber: 23 });
++    const second = await repo.run('rename', repo.taskId, 'New title');
++
++    expect(second).toEqual(['Renamed T-001: New title', 'Renamed PR #23.']);
++    expect(repo.context.exitCodes).toEqual([1]);
++    expect(repo.gh.calls().filter(call => call.startsWith('pr edit'))).toHaveLength(2);
++    expect(repo.written().inbox).toHaveLength(1);
++  });
++});
++
+ describe('fac delete', () => {
+   it('removes the folder of a cancelled task', async () => {
+     const h = builderRepo();
+diff --git a/src/cli/steering-commands.ts b/src/cli/steering-commands.ts
+index cfe87656..adb575cb 100644
+--- a/src/cli/steering-commands.ts
++++ b/src/cli/steering-commands.ts
+@@ -7,6 +7,7 @@ import { answerCommand, artifactCommand } from './gate-commands.js';
+ import { requestSource, SOURCE_OPTION } from './request-source.js';
+ 
+ const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
++const TITLE_ARGUMENT: ArgumentSpec = { syntax: '<title...>', description: 'New title; quotes are optional' };
+ const TEXT_ARGUMENT: ArgumentSpec = { syntax: '<text...>', description: 'Message text; quotes are optional' };
+ 
+ interface SimpleSteer {
+@@ -108,6 +109,7 @@ export function steeringCommands(context: CliContext): CommandSpec[] {
+     ...steers,
+     resumeCommand(context),
+     artifactCommand(context),
++    renameCommand(context),
+     cleanCommand(context),
+     cancelCommand(context),
+     deleteCommand(context),
+@@ -231,6 +233,37 @@ function cancelCommand(context: CliContext): CommandSpec {
+   };
+ }
+ 
++function renameCommand(context: CliContext): CommandSpec {
++  return {
++    name: 'rename',
++    description:
++      "Change a task's title in any status, also while its agent works, and the title of its open PR; the id, branch, " +
++      'worktree, task folder and queue place stay',
++    group: 'Steering',
++    arguments: [ID_ARGUMENT, TITLE_ARGUMENT],
++    examples: [
++      { run: 'fac rename T-001 Add dark mode to settings', explain: 'Give the task a new title' },
++      {
++        run: 'fac rename T-001 Add dark mode to settings',
++        explain: 'Run again to retry the PR title when gh failed, e.g. while offline',
++      },
++    ],
++    action: async invocation => {
++      const app = await context.openApp();
++      const { taskId, title, pullRequest } = await app.rename(invocation.text(0), invocation.optionalText(1) ?? '');
++      context.io.out(`Renamed ${taskId}: ${title}`);
++
++      if (pullRequest?.outcome === 'renamed') {
++        context.io.out(`Renamed PR #${pullRequest.number}.`);
++      }
++      if (pullRequest?.outcome === 'failed') {
++        context.io.err(`${pullRequest.reason}. Run the same command again to retry.`);
++        context.exit(1);
++      }
++    },
++  };
++}
++
+ function deleteCommand(context: CliContext): CommandSpec {
+   return {
+     name: 'delete',
+diff --git a/src/engine/driver-run-channel.spec.ts b/src/engine/driver-run-channel.spec.ts
+new file mode 100644
+index 00000000..b019f0ec
+--- /dev/null
++++ b/src/engine/driver-run-channel.spec.ts
+@@ -0,0 +1,32 @@
++import { describe, expect, it, onTestFinished } from 'vitest';
++
++import { DriverHarness } from '../testing/driver-harness.js';
++import { InboxRunChannel } from './driver-run-channel.js';
++import { TaskRecord } from './driver-task-record.js';
++
++describe('InboxRunChannel', () => {
++  it('saves the last rename at once and hands no rename to the agent or the driver', () => {
++    const h = DriverHarness.create({
++      workflow: { stages: [{ name: 'ship', description: 'Ship', run: 'true' }] },
++      personas: [],
++    });
++
++    onTestFinished(() => {
++      h.dispose();
++    });
++
++    const task = h.newTask();
++    const record = new TaskRecord({ store: h.store, paths: h.repo.paths, env: h.env, halted: () => false }, task);
++    const channel = new InboxRunChannel(h.store, record);
++    h.append(task.id, { type: 'rename', title: 'One', at: h.at() });
++    h.append(task.id, { type: 'message', text: 'Keep it small.', at: h.at() });
++    h.append(task.id, { type: 'rename', title: 'Two', at: h.at() });
++
++    const control = channel.control();
++
++    expect(control).toBe('continue');
++    expect(h.task(task.id)).toMatchObject({ title: 'Two', inboxCursor: 3 });
++    expect(channel.takeMessages()).toEqual(['Keep it small.']);
++    expect(channel.leftovers()).toEqual([]);
++  });
++});
+diff --git a/src/engine/driver-run-channel.ts b/src/engine/driver-run-channel.ts
+index d89df1ea..b199e2a5 100644
+--- a/src/engine/driver-run-channel.ts
++++ b/src/engine/driver-run-channel.ts
+@@ -3,11 +3,13 @@ import type { InboxEvent } from '../tasks/task-state.js';
+ import type { TaskStore } from '../tasks/task-store.js';
+ import type { TaskRecord } from './driver-task-record.js';
+ 
++import { latestTitle } from '../tasks/task-title.js';
++
+ /**
+  * Feeds inbox events that arrive during a live run to the runner. Messages are handed over through takeMessages;
+  * pause and stop become the control value. A cancel stops the run like stop and also stays in the leftovers, so the
+- * driver applies it after the run. Everything else, plus messages the run never took, is left for the driver to apply
+- * after the run.
++ * driver applies it after the run. A rename is saved at once and goes to neither the runner nor the leftovers.
++ * Everything else, plus messages the run never took, is left for the driver to apply after the run.
+  */
+ export class InboxRunChannel implements RunChannel {
+   /** Reason the last late delivery failed; undefined when every delivery succeeded or none ran. */
+@@ -93,7 +95,7 @@ export class InboxRunChannel implements RunChannel {
+       this.pending.push(event);
+     } else if (event.type === 'pause') {
+       this.requested = this.requested === 'stop' ? 'stop' : 'pause';
+-    } else {
++    } else if (event.type !== 'rename') {
+       this.pending.push(event);
+     }
+   }
+@@ -105,7 +107,7 @@ export class InboxRunChannel implements RunChannel {
+     }
+ 
+     this.cursor = nextCursor;
+-    this.record.update(task => ({ ...task, inboxCursor: nextCursor }));
++    this.record.update(task => ({ ...task, title: latestTitle(task.title, events), inboxCursor: nextCursor }));
+ 
+     for (const event of events) {
+       this.accept(event);
+diff --git a/src/engine/engine-contracts.ts b/src/engine/engine-contracts.ts
+index 263e05dc..1b791de1 100644
+--- a/src/engine/engine-contracts.ts
++++ b/src/engine/engine-contracts.ts
+@@ -89,6 +89,7 @@ export type InboxEffect =
+  *   stage before the move back to from). Invalid from or other status: ignored.
+  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
+  *   dropped. Ignored on done and cancelled.
++ * rename(title): any status -> title set, effect none.
+  * Ignored events still return {task with updatedAt unchanged, effect none}.
+  */
+ export type ApplyInboxEvent = (input: { task: TaskState; workflow: Workflow; event: InboxEvent; now: string }) => {
+@@ -205,6 +206,14 @@ export interface CancelReport {
+   failed: boolean;
+ }
+ 
++export interface RenameReport {
++  taskId: string;
++  /** Trimmed. */
++  title: string;
++  /** Absent when gh finds no PR, or it is closed or merged. */
++  pullRequest?: { number: number; outcome: 'renamed' } | { number: number; outcome: 'failed'; reason: string };
++}
++
+ export interface DeleteReport {
+   /** Local branch the deleted task leaves behind; undefined when it is already gone. */
+   keptBranch: string | undefined;
+@@ -291,6 +300,11 @@ export interface FactoryAppApi {
+   cancel(taskId: string, input: CancelInput): Promise<CancelReport>;
+   /** What cancel would remove; throws the same FactoryError as cancel for done tasks. */
+   previewCancel(taskId: string): Promise<CancelPreview>;
++  /**
++   * Any status; never starts a queued task. Resolves once state.yaml holds the title. Throws FactoryError for a blank
++   * title, an unknown id, or a live driver that has not applied the title within 60 s. A failed PR edit is reported.
++   */
++  rename(taskId: string, title: string): Promise<RenameReport>;
+   /**
+    * Removes .factory/tasks/<id>/. Allowed when cancelled or done, no driver is alive and the worktree is gone; else
+    * FactoryError. The local branch stays, and a new task that takes the freed id and the same title cannot reuse it.
+diff --git a/src/engine/factory-app-list-tasks.spec.ts b/src/engine/factory-app-list-tasks.spec.ts
+index 9ec2ed9c..449e6612 100644
+--- a/src/engine/factory-app-list-tasks.spec.ts
++++ b/src/engine/factory-app-list-tasks.spec.ts
+@@ -127,6 +127,15 @@ describe('FactoryApp.listTasks', () => {
+     expect(next.views.map(view => view.task.status)).toEqual(['ready', 'paused']);
+   });
+ 
++  it('lists the new title after a rename', async () => {
++    const tasks = listing();
++    tasks.list();
++
++    await tasks.h.app.rename('T-002', 'New title');
++
++    expect(tasks.list().views.map(view => view.task.title)).toEqual(['Add login', 'New title']);
++  });
++
+   it('sees new content of the same length and modification time', () => {
+     const tasks = listing();
+     tasks.list();
+diff --git a/src/engine/factory-app.ts b/src/engine/factory-app.ts
+index 8a9f93cc..128c7309 100644
+--- a/src/engine/factory-app.ts
++++ b/src/engine/factory-app.ts
+@@ -18,6 +18,7 @@ import type {
+   NewTaskResult,
+   PauseInput,
+   QueuedTaskView,
++  RenameReport,
+   ResumeOptions,
+   ResumeTarget,
+   TaskView,
+@@ -55,7 +56,7 @@ import {
+ import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
+ import { readPrBodySources } from '../tasks/pr-body-sources.js';
+ import { parseArtifactUrl, readTaskArtifact, TASK_ARTIFACT_FILE, type TaskArtifact } from '../tasks/task-artifact.js';
+-import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
++import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+ import {
+   type AnsweredQuestion,
+   type GateSource,
+@@ -68,6 +69,7 @@ import {
+   type TaskStatus,
+   TERMINAL_STATUSES,
+ } from '../tasks/task-state.js';
++import { requireTaskTitle } from '../tasks/task-title.js';
+ import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
+ import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
+ import { FactoryError } from './errors.js';
+@@ -77,13 +79,14 @@ import { hasCurrentStageSession } from './stage-session.js';
+ import { TaskCanceller } from './task-canceller.js';
+ import { type TaskEntry, TaskEntryCache } from './task-entry-cache.js';
+ import { TaskQueueService } from './task-queue-service.js';
++import { TaskRenamer } from './task-renamer.js';
+ import { taskSlug } from './task-slug.js';
+ import { configForTask } from './task-workflow.js';
+ 
+ export interface FactoryAppDeps extends DriverDeps {
+   driverStarter: DriverStarter;
+   pullRequests: PullRequestService;
+-  /** Paces cancel's wait for a driver to exit. */
++  /** Paces the waits of cancel and rename for a driver. */
+   timers: TimerScheduler;
+ }
+ 
+@@ -132,6 +135,7 @@ export class FactoryApp implements FactoryAppApi {
+   readonly paths: FactoryAppDeps['paths'];
+   private readonly canceller: TaskCanceller;
+   private readonly entries: TaskEntryCache;
++  private readonly renamer: TaskRenamer;
+   private readonly taskQueue: TaskQueueService;
+ 
+   constructor(private readonly deps: FactoryAppDeps) {
+@@ -146,6 +150,7 @@ export class FactoryApp implements FactoryAppApi {
+     });
+ 
+     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
++    this.renamer = new TaskRenamer(deps);
+     this.entries = new TaskEntryCache(deps.store, task => this.entry(task));
+   }
+ 
+@@ -314,10 +319,7 @@ export class FactoryApp implements FactoryAppApi {
+   }
+ 
+   newTask(input: NewTaskInput): NewTaskResult {
+-    const title = input.title.trim();
+-    if (title === '') {
+-      throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
+-    }
++    const title = requireTaskTitle(input.title, 'fac new "Add dark mode"');
+     const dependsOn = [...new Set(input.after)];
+     this.taskQueue.requireDependencies(dependsOn);
+ 
+@@ -380,6 +382,10 @@ export class FactoryApp implements FactoryAppApi {
+     return this.markGatePublished(task, published);
+   }
+ 
++  rename(taskId: string, title: string): Promise<RenameReport> {
++    return this.renamer.rename(taskId, title);
++  }
++
+   reply(taskId: string, text: string, source: GateSource): void {
+     this.appendGateReply(taskId, { text, source, answers: [] });
+   }
+@@ -530,7 +536,7 @@ export class FactoryApp implements FactoryAppApi {
+     const worktree = paths.relativeWorktree(plan.id);
+     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
+     onWorktreeAdded(branch);
+-    store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `# ${plan.title}\n\n${plan.brief}`);
++    store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `${briefHeading(plan.title)}\n\n${plan.brief}`);
+     if (plan.kind === 'onboard') {
+       snapshotFactoryDir({
+         factoryDir: paths.factoryDir,
+diff --git a/src/engine/task-renamer.spec.ts b/src/engine/task-renamer.spec.ts
+new file mode 100644
+index 00000000..174923fc
+--- /dev/null
++++ b/src/engine/task-renamer.spec.ts
+@@ -0,0 +1,372 @@
++import fs from 'node:fs';
++import { describe, expect, it, onTestFinished, vi } from 'vitest';
++
++import type { PullRequestState } from '../github/pull-request-service.js';
++import type { DriverLock } from '../tasks/task-store.js';
++import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
++
++import { GhPullRequestService } from '../github/gh-pull-request-service.js';
++import { FileTaskStore } from '../tasks/file-task-store.js';
++import { type TaskState, TaskStatusSchema } from '../tasks/task-state.js';
++import { anyString } from '../testing/asymmetric-matchers.js';
++import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
++import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
++import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
++import { SettableClockEnv } from '../testing/settable-clock-env.js';
++import { FactoryError } from './errors.js';
++import { TaskRenamer } from './task-renamer.js';
++
++const BUILD_STAGE = { name: 'build', description: 'Build', persona: 'builder' };
++const BUILDER: PersonaInput = { name: 'builder', description: 'Builds', prompt: 'You build.' };
++
++const WAIT_FOR_NEW_TITLE =
++  'for i in $(seq 100); do grep -q "^title: New title$" "$FAC_TASK_DIR/state.yaml" && exit 0; sleep 0.1; done; exit 1';
++
++const LONG_AGO = Date.parse('2026-01-01T00:00:00.000Z');
++
++/** A FileTaskStore that runs a hook once, while the first driver lock it hands out is held. */
++class AcquireHookStore extends FileTaskStore {
++  private hook: (() => void) | undefined;
++
++  override acquireLock(taskId: string): DriverLock | undefined {
++    const lock = super.acquireLock(taskId);
++    const hook = this.hook;
++    if (lock !== undefined) {
++      this.hook = undefined;
++      hook?.();
++    }
++
++    return lock;
++  }
++
++  onFirstAcquire(hook: () => void): void {
++    this.hook = hook;
++  }
++}
++
++interface RenameFixtureOptions {
++  gh?: GhStubOptions;
++  workflow?: WorkflowInput;
++  persona?: PersonaInput;
++  store?: DriverHarnessInput['store'];
++}
++
++/** A DriverHarness whose gh is a GhStub; the running test removes both when it ends. */
++class RenameFixture {
++  readonly gh: GhStub;
++  readonly h: DriverHarness;
++
++  constructor(options: RenameFixtureOptions = {}) {
++    this.gh = GhStub.create(options.gh);
++
++    this.h = DriverHarness.create({
++      workflow: options.workflow ?? { stages: [{ ...BUILD_STAGE, gate: 'human' }] },
++      personas: [options.persona ?? BUILDER],
++      store: options.store,
++      pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
++    });
++
++    onTestFinished(() => {
++      this.h.dispose();
++      this.gh.remove();
++    });
++  }
++
++  brief(taskId: string): string | undefined {
++    return this.h.taskFile(taskId, 'brief.md');
++  }
++
++  lock(taskId: string): DriverLock {
++    const lock = this.h.store.acquireLock(taskId);
++    if (lock === undefined) {
++      throw new Error(`could not lock ${taskId}`);
++    }
++
++    return lock;
++  }
++
++  prEditCalls(): string[] {
++    return this.gh.calls().filter(call => call.startsWith('pr edit'));
++  }
++
++  save(taskId: string, patch: Partial<TaskState>): TaskState {
++    const next = { ...this.h.task(taskId), ...patch };
++    this.h.store.save(next);
++
++    return next;
++  }
++}
++
++describe('FactoryApp.rename', () => {
++  it.each(TaskStatusSchema.options)('renames a %s task and changes nothing else', async status => {
++    const f = new RenameFixture();
++    const before = f.save(f.h.newTask().id, { status });
++
++    const report = await f.h.app.rename(before.id, '  New title ');
++
++    expect(report).toEqual({ taskId: before.id, title: 'New title' });
++    expect(f.h.task(before.id)).toEqual({ ...before, title: 'New title', updatedAt: anyString() });
++    expect(fs.existsSync(f.h.repo.paths.taskDir(before.id))).toBe(true);
++    expect(f.h.worktreeExists(before)).toBe(true);
++    expect(f.h.starter.started).toEqual([]);
++  });
++
++  it('does not start a queued task', async () => {
++    const f = new RenameFixture();
++    const first = f.h.newTask('First');
++    const task = f.h.newTask('Second');
++    const queued = f.save(task.id, { dependsOn: [first.id], hold: { source: 'cli', reason: 'waits for design' } });
++
++    await f.h.app.rename(task.id, 'New title');
++
++    const { queueRank, dependsOn, hold, runs } = f.h.task(task.id);
++
++    expect({ queueRank, dependsOn, hold, runs }).toEqual({
++      queueRank: queued.queueRank,
++      dependsOn: [first.id],
++      hold: { source: 'cli', reason: 'waits for design' },
++      runs: [],
++    });
++
++    expect(queued.queueRank).toBeDefined();
++    expect(f.h.starter.started).toEqual([]);
++    expect(f.h.app.queue().map(entry => entry.view.task.title)).toEqual(['First', 'New title']);
++  });
++
++  it('shows the title while a command runs', async () => {
++    const f = new RenameFixture({
++      workflow: { stages: [{ name: 'wait', description: 'Wait', run: WAIT_FOR_NEW_TITLE }] },
++    });
++
++    const task = f.h.newTask();
++    const driving = f.h.drive(task.id);
++
++    await vi.waitFor(() => {
++      expect(f.h.task(task.id).runs).toHaveLength(1);
++    });
++
++    await f.h.app.rename(task.id, 'New title');
++    const rested = await driving;
++
++    expect(rested).toMatchObject({ status: 'done', title: 'New title' });
++    expect(rested.runs.map(run => run.exitCode)).toEqual([0]);
++    expect(f.h.task(task.id).title).toBe('New title');
++  });
++
++  it('shows the title during an agent run and sends no message', async () => {
++    const f = new RenameFixture();
++    const task = f.h.newTask();
++    const seen: TaskState[] = [];
++
++    f.h.runner.enqueue({
++      turns: [
++        {
++          text: 'Built.',
++          during: async request => {
++            const renaming = f.h.app.rename(task.id, 'New title');
++            request.channel.control();
++            await renaming;
++            seen.push(f.h.task(task.id));
++          },
++        },
++      ],
++    });
++
++    const rested = await f.h.drive(task.id);
++
++    expect(seen.map(state => [state.title, state.runs[0]?.endedAt])).toEqual([['New title', undefined]]);
++    expect(f.h.runner.runs.map(run => run.messages)).toEqual([[]]);
++    expect(rested).toMatchObject({ status: 'awaiting_gate', title: 'New title' });
++    expect(rested.runs).toHaveLength(1);
++  });
++
++  it('gives a later command the new FAC_TASK_TITLE', async () => {
++    const printTitle = 'printf "%s" "$FAC_TASK_TITLE" > "$FAC_TASK_DIR/title.txt"';
++
++    const f = new RenameFixture({
++      workflow: { stages: [BUILD_STAGE, { name: 'print', description: 'Print', run: printTitle }] },
++    });
++
++    const task = f.h.newTask();
++
++    f.h.runner.enqueue({
++      turns: [
++        {
++          text: 'Built.',
++          during: async request => {
++            const renaming = f.h.app.rename(task.id, 'New title');
++            request.channel.control();
++            await renaming;
++          },
++        },
++      ],
++    });
++
++    await f.h.drive(task.id);
++
++    expect(f.h.taskFile(task.id, 'title.txt')).toBe('New title');
++  });
++
++  it('keeps the last title when two renames wait for the same driver', async () => {
++    const f = new RenameFixture();
++    const task = f.h.newTask();
++    const lock = f.lock(task.id);
++
++    const renames = [f.h.app.rename(task.id, 'One'), f.h.app.rename(task.id, 'Two')];
++    lock.release();
++    await Promise.all(renames);
++
++    expect(f.h.task(task.id).title).toBe('Two');
++    expect(f.brief(task.id)).toMatch(/^# Two\n/);
++  });
++
++  it('starts a driver for an approve that arrived while it held the lock', async () => {
++    const stores: AcquireHookStore[] = [];
++
++    const f = new RenameFixture({
++      store: (paths, env) => {
++        const store = new AcquireHookStore(paths, env);
++        stores.push(store);
++
++        return store;
++      },
++    });
++
++    const task = f.h.newTask();
++    f.save(task.id, { status: 'awaiting_gate' });
++
++    stores[0]?.onFirstAcquire(() => {
++      f.h.app.approve(task.id, 'cli');
++      expect(f.h.starter.started).toEqual([]);
++    });
++
++    await f.h.app.rename(task.id, 'New title');
++
++    expect(f.h.starter.started).toEqual([task.id]);
++    expect(f.h.task(task.id)).toMatchObject({ status: 'awaiting_gate', title: 'New title' });
++  });
++});
++
++describe('FactoryApp.rename and brief.md', () => {
++  it('updates the brief heading', async () => {
++    const f = new RenameFixture();
++    const task = f.h.newTask('Add login');
++
++    await f.h.app.rename(task.id, 'New title');
++
++    expect(f.brief(task.id)).toBe('# New title\n\nLet users log in.');
++  });
++
++  it('leaves an edited heading alone', async () => {
++    const f = new RenameFixture();
++    const task = f.h.newTask('Add login');
++    f.h.store.writeTaskFile(task.id, 'brief.md', '# Add login and logout\n\n# Add login\n');
++
++    await f.h.app.rename(task.id, 'New title');
++
++    expect(f.brief(task.id)).toBe('# Add login and logout\n\n# Add login\n');
++  });
++
++  it('a heading edit does not count as the agent writing brief.md', async () => {
++    const f = new RenameFixture({ persona: { ...BUILDER, writes: ['brief.md'] } });
++    const task = f.h.newTask();
++    fs.utimesSync(`${f.h.repo.paths.taskDir(task.id)}/brief.md`, new Date(LONG_AGO), new Date(LONG_AGO));
++
++    f.h.runner.enqueue({
++      turns: [
++        {
++          text: 'Built.',
++          during: async request => {
++            const renaming = f.h.app.rename(task.id, 'New title');
++            request.channel.control();
++            await renaming;
++          },
++        },
++      ],
++    });
++
++    const rested = await f.h.drive(task.id);
++
++    expect(f.brief(task.id)).toMatch(/^# New title\n/);
++    expect(rested).toMatchObject({ status: 'blocked', note: 'builder did not write brief.md' });
++  });
++});
++
++describe('FactoryApp.rename and the pull request', () => {
++  it('edits the open PR title', async () => {
++    const f = new RenameFixture({ gh: { prNumber: 23 } });
++    const task = f.h.newTask();
++
++    const report = await f.h.app.rename(task.id, 'New title');
++
++    expect(f.prEditCalls()).toEqual(['pr edit 23 --title New title']);
++    expect(report.pullRequest).toEqual({ number: 23, outcome: 'renamed' });
++  });
++
++  it.each<[string, PullRequestState | undefined]>([
++    ['there is no PR', undefined],
++    ['the PR is closed', 'CLOSED'],
++    ['the PR is merged', 'MERGED'],
++  ])('edits nothing when %s', async (_name, prState) => {
++    const f = new RenameFixture({ gh: prState === undefined ? {} : { prNumber: 23, prState } });
++    const task = f.h.newTask();
++
++    const report = await f.h.app.rename(task.id, 'New title');
++
++    expect(f.prEditCalls()).toEqual([]);
++    expect(report).toEqual({ taskId: task.id, title: 'New title' });
++  });
++
++  it('reports a failed edit and keeps the new title', async () => {
++    const f = new RenameFixture({ gh: { prNumber: 23, failPrEdit: true } });
++    const task = f.h.newTask();
++
++    const report = await f.h.app.rename(task.id, 'New title');
++
++    expect(report.pullRequest).toEqual({
++      number: 23,
++      outcome: 'failed',
++      reason: 'gh pr edit 23 failed: could not edit',
++    });
++
++    expect(f.h.task(task.id).title).toBe('New title');
++  });
++});
++
++describe('TaskRenamer', () => {
++  it('gives up when the lock stays held for 60 s, and a rerun after the holder exits finishes', async () => {
++    const f = new RenameFixture();
++    const task = f.h.newTask('Add login');
++    const clock = new SettableClockEnv(new Date(LONG_AGO));
++    const timers = new ManualTimerScheduler();
++
++    const renamer = new TaskRenamer({
++      paths: f.h.repo.paths,
++      store: f.h.store,
++      pullRequests: f.h.pullRequests,
++      env: clock,
++      timers,
++      driverStarter: f.h.starter,
++    });
++
++    const lock = f.lock(task.id);
++
++    const renaming = renamer.rename(task.id, 'New title');
++    clock.setNow(new Date(LONG_AGO + 60_000));
++    timers.advance(100);
++
++    await expect(renaming).rejects.toThrow(FactoryError);
++
++    await expect(renaming).rejects.toThrow(
++      'The driver of T-001 has not applied the new title within 60 s; run the same fac rename again.'
++    );
++
++    expect(f.h.task(task.id).title).toBe('Add login');
++
++    lock.release();
++    await renamer.rename(task.id, 'New title');
++
++    expect(f.h.task(task.id).title).toBe('New title');
++    expect(f.h.app.inboxEvents(task.id)).toHaveLength(1);
++  });
++});
+diff --git a/src/engine/task-renamer.ts b/src/engine/task-renamer.ts
+new file mode 100644
+index 00000000..283bddd4
+--- /dev/null
++++ b/src/engine/task-renamer.ts
+@@ -0,0 +1,129 @@
++import type { RuntimeEnv } from '../env/runtime-env.js';
++import type { TimerScheduler } from '../env/timer-scheduler.js';
++import type { PullRequestService } from '../github/pull-request-service.js';
++import type { FactoryPaths } from '../paths/factory-paths.js';
++import type { TaskState } from '../tasks/task-state.js';
++import type { TaskStore } from '../tasks/task-store.js';
++import type { DriverStarter } from './detached-driver-starter.js';
++import type { RenameReport } from './engine-contracts.js';
++
++import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
++import { latestTitle, requireTaskTitle } from '../tasks/task-title.js';
++import { errorMessage, FactoryError } from './errors.js';
++
++/** How long rename waits for a live driver to save the title, in milliseconds. A base fetch can block one for 30 s. */
++const RENAME_DRIVER_WAIT_MS = 60_000;
++const DRIVER_POLL_MS = 100;
++
++export interface TaskRenamerDeps {
++  paths: FactoryPaths;
++  store: TaskStore;
++  pullRequests: PullRequestService;
++  env: RuntimeEnv;
++  timers: TimerScheduler;
++  driverStarter: DriverStarter;
++}
++
++/**
++ * Changes a task's title in any status. The newest rename event in the inbox is the title the task should have: a live
++ * driver saves it, and without one the renamer saves it under the driver lock, so a queued task is not started.
++ */
++export class TaskRenamer {
++  constructor(private readonly deps: TaskRenamerDeps) {}
++
++  async rename(taskId: string, rawTitle: string): Promise<RenameReport> {
++    const title = requireTaskTitle(rawTitle, `fac rename ${taskId} "Add dark mode"`);
++    const task = this.deps.store.load(taskId);
++
++    this.requestTitle(task, title);
++    await this.waitUntilSaved(taskId);
++    const pullRequest = await this.renamePullRequest(task);
++
++    return { taskId, title, ...(pullRequest === undefined ? {} : { pullRequest }) };
++  }
++
++  private isSaved(taskId: string): boolean {
++    const task = this.deps.store.load(taskId);
++
++    return task.title === this.requestedTitle(task);
++  }
++
++  private async renamePullRequest(task: TaskState): Promise<RenameReport['pullRequest']> {
++    const { pullRequests, paths } = this.deps;
++    const cwd = paths.repoRoot;
++    const pullRequest = await pullRequests.find({ branch: task.branch, cwd });
++    if (pullRequest?.state !== 'OPEN') {
++      return undefined;
++    }
++
++    const { number } = pullRequest;
++    try {
++      await pullRequests.setTitle({ number, title: this.requestedTitle(task), cwd });
++
++      return { number, outcome: 'renamed' };
++    } catch (error) {
++      return { number, outcome: 'failed', reason: errorMessage(error) };
++    }
++  }
++
++  private requestedTitle(task: Pick<TaskState, 'id' | 'title'>): string {
++    return latestTitle(task.title, this.deps.store.readInbox(task.id, 0).events);
++  }
++
++  /** Edits the brief before it appends the event, so a rerun after a crash between the two still does both. */
++  private requestTitle(task: TaskState, title: string): void {
++    const { store, env } = this.deps;
++    const previous = this.requestedTitle(task);
++    if (previous === title) {
++      return;
++    }
++
++    store.replaceFirstLine(task.id, TASK_BRIEF_FILE, { from: briefHeading(previous), to: briefHeading(title) });
++    store.appendInbox(task.id, { type: 'rename', title, at: env.now().toISOString() });
++  }
++
++  /** False when a driver holds the lock. The inbox cursor stays, so a later driver still reads every event. */
++  private saveUnderLock(taskId: string): boolean {
++    const { store, env } = this.deps;
++    const lock = store.acquireLock(taskId);
++    if (lock === undefined) {
++      return false;
++    }
++
++    try {
++      const task = store.load(taskId);
++      store.save({ ...task, title: this.requestedTitle(task), updatedAt: env.now().toISOString() });
++    } finally {
++      lock.release();
++    }
++
++    this.startMissedDriver(taskId);
++
++    return true;
++  }
++
++  /** A command that sent an event while the renamer held the lock took it for a live driver and started none. */
++  private startMissedDriver(taskId: string): void {
++    const { store, driverStarter } = this.deps;
++    const unread = store.readInbox(taskId, store.load(taskId).inboxCursor).events;
++
++    if (unread.some(event => event.type !== 'rename') && !store.isDriverAlive(taskId)) {
++      driverStarter.start(taskId);
++    }
++  }
++
++  private async waitUntilSaved(taskId: string): Promise<void> {
++    const { env, timers } = this.deps;
++    const deadline = env.now().getTime() + RENAME_DRIVER_WAIT_MS;
++
++    while (!this.isSaved(taskId) && !this.saveUnderLock(taskId)) {
++      if (env.now().getTime() >= deadline) {
++        throw new FactoryError(
++          `The driver of ${taskId} has not applied the new title within ${RENAME_DRIVER_WAIT_MS / 1000} s; ` +
++            'run the same fac rename again.'
++        );
++      }
++      await new Promise<void>(resolve => timers.schedule(DRIVER_POLL_MS, resolve));
++    }
++  }
++}
+diff --git a/src/engine/transitions.spec.ts b/src/engine/transitions.spec.ts
+index 3162d9a8..621d820c 100644
+--- a/src/engine/transitions.spec.ts
++++ b/src/engine/transitions.spec.ts
+@@ -1,8 +1,8 @@
+ import { describe, expect, it } from 'vitest';
+ 
+-import type { InboxEvent, TaskState } from '../tasks/task-state.js';
+ import type { InboxEffect, StageResult } from './engine-contracts.js';
+ 
++import { type InboxEvent, type TaskState, TaskStatusSchema } from '../tasks/task-state.js';
+ import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engine-fixtures.js';
+ import { FactoryError } from './errors.js';
+ import { applyInboxEvent, applyStageResult, waitsAtGate } from './transitions.js';
+@@ -657,6 +657,15 @@ describe('applyInboxEvent', () => {
+     }
+   });
+ 
++  it.each(TaskStatusSchema.options)('rename while %s sets the title and nothing else', status => {
++    const before = EngineFixtures.task({ stage: 'build', status, note: 'why', pendingFeedback: 'fix it' });
++
++    const after = inbox(before, { type: 'rename', title: 'New title', at: AT });
++
++    expect(after.task).toEqual({ ...before, title: 'New title', updatedAt: FIXTURE_NOW });
++    expect(after.effect).toEqual(NONE);
++  });
++
+   it('returns the same task object for ignored events', () => {
+     const before = EngineFixtures.task({ stage: 'review', status: 'ready' });
+ 
+diff --git a/src/engine/transitions.ts b/src/engine/transitions.ts
+index 23b64a56..7788bfae 100644
+--- a/src/engine/transitions.ts
++++ b/src/engine/transitions.ts
+@@ -279,6 +279,8 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
+       return event.from === undefined ? resume(task, now) : resumeFrom(task, workflow, { from: event.from, now });
+     case 'cancel':
+       return cancel(task, event, now);
++    case 'rename':
++      return { task: { ...task, title: event.title, updatedAt: now }, effect: NO_EFFECT };
+   }
+ }
+ 
+diff --git a/src/github/gh-pull-request-service.spec.ts b/src/github/gh-pull-request-service.spec.ts
+index 5ec28083..464d5695 100644
+--- a/src/github/gh-pull-request-service.spec.ts
++++ b/src/github/gh-pull-request-service.spec.ts
+@@ -108,6 +108,23 @@ describe('GhPullRequestService', () => {
+     await expect(closing).rejects.toThrow(/gh pr close 23 failed/);
+   });
+ 
++  it('sets a title', async () => {
++    const gh = stub({ prNumber: 23 });
++
++    await service(gh.path()).setTitle({ number: 23, title: 'New title', cwd: os.tmpdir() });
++
++    expect(gh.calls()).toEqual(['pr edit 23 --title New title']);
++  });
++
++  it('throws a FactoryError when gh fails to edit', async () => {
++    const gh = stub({ prNumber: 23, failPrEdit: true });
++
++    const editing = service(gh.path()).setTitle({ number: 23, title: 'New title', cwd: os.tmpdir() });
++
++    await expect(editing).rejects.toThrow(FactoryError);
++    await expect(editing).rejects.toThrow('gh pr edit 23 failed: could not edit');
++  });
++
+   it('throws a FactoryError when gh is not on PATH', async () => {
+     const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-no-gh-'));
+ 
+diff --git a/src/github/gh-pull-request-service.ts b/src/github/gh-pull-request-service.ts
+index 2f837d92..bc70f2d2 100644
+--- a/src/github/gh-pull-request-service.ts
++++ b/src/github/gh-pull-request-service.ts
+@@ -26,24 +26,14 @@ interface GhResult {
+ 
+ /**
+  * Talks to GitHub through the gh CLI. find asks `gh pr view <branch>` and numberFor reads the number from it; a spawn
+- * error, a non-zero exit or unexpected output -> undefined. close throws a FactoryError naming the gh command instead.
++ * error, a non-zero exit or unexpected output -> undefined. close and setTitle throw a FactoryError naming the gh
++ * command instead.
+  */
+ export class GhPullRequestService implements PullRequestService {
+   constructor(private readonly deps: GhPullRequestServiceDeps) {}
+ 
+   async close(input: { number: number; comment: string; cwd: string }): Promise<void> {
+-    const args = ['pr', 'close', String(input.number), '--comment', input.comment];
+-    let result: GhResult;
+-    try {
+-      result = await this.gh(args, input.cwd);
+-    } catch (error) {
+-      throw new FactoryError(`gh pr close ${input.number} failed: ${errorMessage(error)}`);
+-    }
+-
+-    if (result.exitCode !== 0) {
+-      const reason = result.stderr.trim() || `exit code ${result.exitCode}`;
+-      throw new FactoryError(`gh pr close ${input.number} failed: ${reason}`);
+-    }
++    await this.change(['pr', 'close', String(input.number)], ['--comment', input.comment], input.cwd);
+   }
+ 
+   async find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined> {
+@@ -65,6 +55,25 @@ export class GhPullRequestService implements PullRequestService {
+     return (await this.find(input))?.number;
+   }
+ 
++  async setTitle(input: { number: number; title: string; cwd: string }): Promise<void> {
++    await this.change(['pr', 'edit', String(input.number)], ['--title', input.title], input.cwd);
++  }
++
++  /** Runs `gh <command> <options>`; its errors name the command and leave out the options. */
++  private async change(command: readonly string[], options: readonly string[], cwd: string): Promise<void> {
++    const failed = (reason: string) => new FactoryError(`gh ${command.join(' ')} failed: ${reason}`);
++    let result: GhResult;
++    try {
++      result = await this.gh([...command, ...options], cwd);
++    } catch (error) {
++      throw failed(errorMessage(error));
++    }
++
++    if (result.exitCode !== 0) {
++      throw failed(result.stderr.trim() || `exit code ${result.exitCode}`);
++    }
++  }
++
+   private async gh(args: string[], cwd: string): Promise<GhResult> {
+     const child = this.deps.launcher.spawn('gh', args, { cwd, env: this.deps.env ?? {} });
+     child.stdin.end();
+diff --git a/src/github/pull-request-service.ts b/src/github/pull-request-service.ts
+index 274481ba..dce7224f 100644
+--- a/src/github/pull-request-service.ts
++++ b/src/github/pull-request-service.ts
+@@ -22,4 +22,6 @@ export interface PullRequestService extends PullRequestLookup {
+   find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined>;
+   /** `gh pr close <number> --comment <comment>`; throws FactoryError on spawn failure or a non-zero exit. */
+   close(input: { number: number; comment: string; cwd: string }): Promise<void>;
++  /** `gh pr edit <number> --title <title>`; throws FactoryError `gh pr edit <number> failed: <reason>`. */
++  setTitle(input: { number: number; title: string; cwd: string }): Promise<void>;
+ }
+diff --git a/src/tasks/decision-log.spec.ts b/src/tasks/decision-log.spec.ts
+index 1cf6c171..1b60ece7 100644
+--- a/src/tasks/decision-log.spec.ts
++++ b/src/tasks/decision-log.spec.ts
+@@ -96,10 +96,11 @@ describe('buildDecisionLog', () => {
+     expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'resume', from: 'build' });
+   });
+ 
+-  it('skips messages and keeps append order', () => {
++  it('skips messages and renames and keeps append order', () => {
+     const log = buildDecisionLog('T-020', [
+       { type: 'approve', stage: 'plan', at: '2026-12-14T10:00:00.000Z' },
+       { type: 'message', text: 'Keep it small.', at: '2026-12-14T11:00:00.000Z' },
++      { type: 'rename', title: 'New title', at: '2026-12-14T11:30:00.000Z' },
+       { type: 'stop', at: '2026-12-14T12:00:00.000Z' },
+     ]);
+ 
+diff --git a/src/tasks/decision-log.ts b/src/tasks/decision-log.ts
+index d06af323..ad087fa9 100644
+--- a/src/tasks/decision-log.ts
++++ b/src/tasks/decision-log.ts
+@@ -11,7 +11,7 @@ export type DecisionEntry = { taskId: string; at: string } & (
+   | { kind: 'stop' }
+ );
+ 
+-/** Pure. A reply with `answers` becomes kind 'answer'; messages are skipped. Append order is time order. */
++/** Pure. A reply with `answers` becomes kind 'answer'; messages and renames are skipped. Append order is time order. */
+ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]): DecisionEntry[] {
+   return events.flatMap((event): DecisionEntry[] => {
+     const at = event.at;
+@@ -43,6 +43,7 @@ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]):
+       case 'resume':
+         return [{ taskId, at, kind: 'resume', from: event.from }];
+       case 'message':
++      case 'rename':
+         return [];
+     }
+   });
+diff --git a/src/tasks/file-task-store.spec.ts b/src/tasks/file-task-store.spec.ts
+index 4b3e0508..652eda36 100644
+--- a/src/tasks/file-task-store.spec.ts
++++ b/src/tasks/file-task-store.spec.ts
+@@ -442,4 +442,67 @@ describe('FileTaskStore', () => {
+       }).toThrow('inside the task folder');
+     });
+   });
++
++  describe('replaceFirstLine', () => {
++    const CHANGE = { from: '# Old', to: '# New' };
++
++    /** Writes brief.md with the given bytes and an old modification time, and returns its path. */
++    function briefWith(id: string, content: Buffer | string): string {
++      const file = path.join(paths.taskDir(id), 'brief.md');
++      fs.writeFileSync(file, content);
++      fs.utimesSync(file, new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-01T00:00:00.000Z'));
++
++      return file;
++    }
++
++    it.each([
++      ['a line feed', Buffer.from('# Old\n\nText\n'), Buffer.from('# New\n\nText\n')],
++      ['CRLF', Buffer.from('# Old\r\n\r\nText\r\n'), Buffer.from('# New\r\n\r\nText\r\n')],
++      ['the end of the file', Buffer.from('# Old'), Buffer.from('# New')],
++      [
++        'bytes that are not UTF-8',
++        Buffer.concat([Buffer.from('# Old\n'), Buffer.from([0xff, 0xfe, 0x80])]),
++        Buffer.concat([Buffer.from('# New\n'), Buffer.from([0xff, 0xfe, 0x80])]),
++      ],
++    ])('replaces a first line followed by %s and keeps every other byte and the mtime', (_name, before, after) => {
++      const id = store.allocateId();
++      const file = briefWith(id, before);
++      const mtime = store.taskFileMtime(id, 'brief.md');
++
++      store.replaceFirstLine(id, 'brief.md', CHANGE);
++
++      expect(fs.readFileSync(file)).toEqual(after);
++      expect(store.taskFileMtime(id, 'brief.md')).toEqual(mtime);
++    });
++
++    it.each([
++      ['differs', '# Other\n# Old\n'],
++      ['only starts with the old one', '# Older\n'],
++      ['is empty', ''],
++    ])('does not touch a file whose first line %s', (_name, content) => {
++      const id = store.allocateId();
++      briefWith(id, content);
++      const before = store.contentSignature(id, ['brief.md']);
++
++      store.replaceFirstLine(id, 'brief.md', CHANGE);
++
++      expect(store.contentSignature(id, ['brief.md'])).toBe(before);
++    });
++
++    it('does not create a missing file', () => {
++      const id = store.allocateId();
++
++      store.replaceFirstLine(id, 'brief.md', CHANGE);
++
++      expect(store.listTaskFiles(id)).toEqual([]);
++    });
++
++    it('refuses a file outside the task folder', () => {
++      const id = store.allocateId();
++
++      expect(() => {
++        store.replaceFirstLine(id, '../escape.md', CHANGE);
++      }).toThrow('inside the task folder');
++    });
++  });
+ });
+diff --git a/src/tasks/file-task-store.ts b/src/tasks/file-task-store.ts
+index 26159298..286e01a9 100644
+--- a/src/tasks/file-task-store.ts
++++ b/src/tasks/file-task-store.ts
+@@ -11,6 +11,7 @@ import { DriverLockFile, type PidProbe, probePid } from './driver-lock-file.js';
+ import { type InboxEvent, InboxEventSchema, type TaskState, TaskStateSchema } from './task-state.js';
+ 
+ const TASK_ID = /^T-(\d{3,})$/;
++const CARRIAGE_RETURN = 0x0d;
+ 
+ export interface FileTaskStoreOptions {
+   isPidAlive?: PidProbe;
+@@ -111,6 +112,21 @@ export class FileTaskStore implements TaskStore {
+     fs.rmSync(this.taskFilePath(taskId, name), { force: true });
+   }
+ 
++  replaceFirstLine(taskId: string, name: string, change: { from: string; to: string }): void {
++    const filePath = this.taskFilePath(taskId, name);
++    const content = this.readOptionalBytes(filePath);
++    if (content === undefined) {
++      return;
++    }
++    const end = firstLineEnd(content);
++    if (!content.subarray(0, end).equals(Buffer.from(change.from))) {
++      return;
++    }
++
++    const replaced = Buffer.concat([Buffer.from(change.to), content.subarray(end)]);
++    this.writeAtomically(filePath, replaced, fs.statSync(filePath).mtime);
++  }
++
+   save(state: TaskState): void {
+     const valid = TaskStateSchema.parse(state);
+     this.writeAtomically(this.paths.stateFile(valid.id), YAML.stringify(valid));
+@@ -161,8 +177,12 @@ export class FileTaskStore implements TaskStore {
+   }
+ 
+   private readOptional(filePath: string): string | undefined {
++    return this.readOptionalBytes(filePath)?.toString('utf8');
++  }
++
++  private readOptionalBytes(filePath: string): Buffer | undefined {
+     try {
+-      return fs.readFileSync(filePath, 'utf8');
++      return fs.readFileSync(filePath);
+     } catch (error) {
+       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+         return undefined;
+@@ -202,9 +222,12 @@ export class FileTaskStore implements TaskStore {
+     }
+   }
+ 
+-  private writeAtomically(filePath: string, content: string): void {
++  private writeAtomically(filePath: string, content: Buffer | string, mtime?: Date): void {
+     const tmp = `${filePath}.${this.env.uuid()}.tmp`;
+     fs.writeFileSync(tmp, content);
++    if (mtime !== undefined) {
++      fs.utimesSync(tmp, mtime, mtime);
++    }
+     fs.renameSync(tmp, filePath);
+   }
+ }
+@@ -216,6 +239,16 @@ function fileSignature(filePath: string): string {
+   return stat === undefined ? 'missing' : `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+ }
+ 
++/** Index just past the first line's text, before its \n or \r\n. */
++function firstLineEnd(content: Buffer): number {
++  const newline = content.indexOf('\n');
++  if (newline === -1) {
++    return content.length;
++  }
++
++  return content.subarray(0, newline).at(-1) === CARRIAGE_RETURN ? newline - 1 : newline;
++}
++
+ function formatTaskId(n: number): string {
+   return `T-${String(n).padStart(3, '0')}`;
+ }
+diff --git a/src/tasks/task-brief.ts b/src/tasks/task-brief.ts
+index 081a58ff..240808c7 100644
+--- a/src/tasks/task-brief.ts
++++ b/src/tasks/task-brief.ts
+@@ -1,2 +1,7 @@
+ /** Task-folder file fac writes from the task's title and brief when it creates the task. */
+ export const TASK_BRIEF_FILE = 'brief.md';
++
++/** First line of the brief fac writes, without its newline. */
++export function briefHeading(title: string): string {
++  return `# ${title}`;
++}
+diff --git a/src/tasks/task-state.ts b/src/tasks/task-state.ts
+index 72efc3e8..b05d9428 100644
+--- a/src/tasks/task-state.ts
++++ b/src/tasks/task-state.ts
+@@ -212,6 +212,7 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
+   }),
+   /** from: the stage to re-enter (the current one or an earlier one); absent resumes the current stage. */
+   z.strictObject({ type: z.literal('resume'), from: z.string().min(1).optional(), at: z.string() }),
++  z.strictObject({ type: z.literal('rename'), title: z.string().min(1), at: z.string() }),
+ ]);
+ export type InboxEvent = z.infer<typeof InboxEventSchema>;
+ 
+diff --git a/src/tasks/task-store.ts b/src/tasks/task-store.ts
+index 804e723e..276d4199 100644
+--- a/src/tasks/task-store.ts
++++ b/src/tasks/task-store.ts
+@@ -32,5 +32,10 @@ export interface TaskStore {
+   listTaskFiles(taskId: string): string[];
+   /** Deletes a task-folder file; no-op when it does not exist. Same path guard as writeTaskFile. */
+   removeTaskFile(taskId: string, name: string): void;
++  /**
++   * Replaces the first line when its bytes equal `from` (the line ends at \n, \r\n or end of file). Every other byte
++   * and the modification time stay. No-op when the line differs or the file is missing. Same path guard as writeTaskFile.
++   */
++  replaceFirstLine(taskId: string, name: string, change: { from: string; to: string }): void;
+   taskFileMtime(taskId: string, name: string): Date | undefined;
+ }
+diff --git a/src/tasks/task-title.spec.ts b/src/tasks/task-title.spec.ts
+new file mode 100644
+index 00000000..5251ad28
+--- /dev/null
++++ b/src/tasks/task-title.spec.ts
+@@ -0,0 +1,35 @@
++import { describe, expect, it } from 'vitest';
++
++import { FactoryError } from '../engine/errors.js';
++import { latestTitle, requireTaskTitle } from './task-title.js';
++
++const AT = '2026-01-01T12:00:00.000Z';
++
++describe('requireTaskTitle', () => {
++  it('trims the title', () => {
++    expect(requireTaskTitle('  Add login \n', 'fac new "Add dark mode"')).toBe('Add login');
++  });
++
++  it.each(['', ' \t\n'])('rejects the blank title %j and shows the example', raw => {
++    const requiring = () => requireTaskTitle(raw, 'fac new "Add dark mode"');
++
++    expect(requiring).toThrow(FactoryError);
++    expect(requiring).toThrow(/^A task needs a title, e\.g\. fac new "Add dark mode"$/);
++  });
++});
++
++describe('latestTitle', () => {
++  it('reads the last rename', () => {
++    const title = latestTitle('Old', [
++      { type: 'rename', title: 'One', at: AT },
++      { type: 'rename', title: 'Two', at: AT },
++      { type: 'stop', at: AT },
++    ]);
++
++    expect(title).toBe('Two');
++  });
++
++  it('falls back to the current title without a rename', () => {
++    expect(latestTitle('Old', [{ type: 'stop', at: AT }])).toBe('Old');
++  });
++});
+diff --git a/src/tasks/task-title.ts b/src/tasks/task-title.ts
+new file mode 100644
+index 00000000..e2749566
+--- /dev/null
++++ b/src/tasks/task-title.ts
+@@ -0,0 +1,18 @@
++import type { InboxEvent } from './task-state.js';
++
++import { FactoryError } from '../engine/errors.js';
++
++/** Trims; throws a FactoryError that shows `example` when the title is blank. */
++export function requireTaskTitle(raw: string, example: string): string {
++  const title = raw.trim();
++  if (title === '') {
++    throw new FactoryError(`A task needs a title, e.g. ${example}`);
++  }
++
++  return title;
++}
++
++/** Title of the last rename event, else `title`. */
++export function latestTitle(title: string, events: readonly InboxEvent[]): string {
++  return events.findLast(event => event.type === 'rename')?.title ?? title;
++}
+diff --git a/src/testing/fake-factory-app.ts b/src/testing/fake-factory-app.ts
+index 2beceb5e..dd24c7b0 100644
+--- a/src/testing/fake-factory-app.ts
++++ b/src/testing/fake-factory-app.ts
+@@ -10,6 +10,7 @@ import type {
+   NewTaskResult,
+   PauseInput,
+   QueuedTaskView,
++  RenameReport,
+   ResumeOptions,
+   TaskView,
+ } from '../engine/engine-contracts.js';
+@@ -212,6 +213,10 @@ export class FakeFactoryApp implements FactoryAppApi {
+     Promise.resolve({ taskId, worktree: true, branch: true })
+   );
+   readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
++  /** Reports success and changes no view. */
++  readonly rename = vi.fn<(taskId: string, title: string) => Promise<RenameReport>>((taskId, title) =>
++    Promise.resolve({ taskId, title })
++  );
+   readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
+   readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
+   /** Defaults to no agent session. */
+diff --git a/src/testing/gh-stub.ts b/src/testing/gh-stub.ts
+index 02507fb0..8c04db5c 100644
+--- a/src/testing/gh-stub.ts
++++ b/src/testing/gh-stub.ts
+@@ -12,6 +12,8 @@ export interface GhStubOptions {
+   prState?: PullRequestState;
+   /** When true, `pr close` prints an error and exits 1. */
+   failPrClose?: boolean;
++  /** When true, `pr edit` prints an error and exits 1. */
++  failPrEdit?: boolean;
+ }
+ 
+ /** While this file sits next to the stub, `pr merge` exits 1. */
+@@ -22,6 +24,8 @@ function stubScript(options: GhStubOptions): string {
+ 
+   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
+ 
++  const prEdit = options.failPrEdit === true ? 'echo "could not edit" >&2; exit 1' : 'exit 0';
++
+   return `#!/bin/sh
+ dir="$(dirname "$0")"
+ ${RECORD_CALL}
+@@ -38,6 +42,7 @@ case "$1 $2" in
+   "pr create") echo "https://example.invalid/pr/1" ;;
+   "pr merge") [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1 ;;
+   "pr close") ${prClose} ;;
++  "pr edit") ${prEdit} ;;
+ esac
+ exit 0
+ `;
+@@ -45,7 +50,7 @@ exit 0
+ 
+ /**
+  * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
+- * answers `pr view`/`pr close` per GhStubOptions.
++ * answers `pr view`/`pr close`/`pr edit` per GhStubOptions.
+  */
+ export class GhStub extends RecordingProgramStub {
+   static create(options: GhStubOptions = {}): GhStub {
+diff --git a/src/tui/app-reload.spec.tsx b/src/tui/app-reload.spec.tsx
+index 0c10356b..d264b6b5 100644
+--- a/src/tui/app-reload.spec.tsx
++++ b/src/tui/app-reload.spec.tsx
+@@ -20,7 +20,7 @@ afterEach(() => {
+ /** Starts the TUI on `views` and forgets the listing its first frame made. */
+ async function started(
+   views: TaskView[],
+-  options: Pick<TuiHarnessOptions, 'handoff' | 'size'> = {}
++  options: Pick<TuiHarnessOptions, 'handoff' | 'pollMs' | 'size'> = {}
+ ): Promise<TuiHarness> {
+   const h = TuiHarness.create(views, options);
+   harnesses.push(h);
+@@ -176,6 +176,23 @@ const CHANGES: readonly ChangeCase[] = [
+   },
+ ];
+ 
++describe('a rename from outside the TUI', () => {
++  it.each([
++    { name: 'list', keys: [] },
++    { name: 'task view', keys: [KEYS.enter] },
++  ])('an open $name shows the new title without a key press', async ({ keys }) => {
++    const h = await started(runningViews(), { pollMs: 20 });
++    await h.press(...keys);
++    expect(h.frame()).not.toContain(CHANGED_TITLE);
++
++    h.app.replaceView(changedView('running'));
++
++    await vi.waitFor(() => {
++      expect(h.frame()).toContain(CHANGED_TITLE);
++    });
++  });
++});
++
+ describe('keys that change a task', () => {
+   it.each(CHANGES)('$name shows the new state at once', async ({ status, keys, onCall }) => {
+     const h = await started([taskView('T-001', { status })]);
+diff --git a/src/views/chat-model.spec.ts b/src/views/chat-model.spec.ts
+index 7712690b..39e87da6 100644
+--- a/src/views/chat-model.spec.ts
++++ b/src/views/chat-model.spec.ts
+@@ -11,6 +11,7 @@ const DESIGN_RUN = agentRun('r2', { stage: 'design', persona: 'designer', starte
+ const EVENTS: InboxEvent[] = [
+   { type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' },
+   { type: 'pause', at: '2026-01-01T11:30:00.000Z' },
++  { type: 'rename', title: 'New title', at: '2026-01-01T11:45:00.000Z' },
+   { type: 'message', text: 'Keep it small.', at: '2026-01-01T12:30:00.000Z' },
+   { type: 'reply', stage: 'design', text: 'Use tabs.\nNot a modal.', at: '2026-01-01T13:00:00.000Z' },
+ ];
+@@ -27,7 +28,7 @@ const RUN_CHATS = [
+ ];
+ 
+ describe('buildChat', () => {
+-  it('merges your events and agent turns oldest first, leaving out pause/stop/resume', () => {
++  it('merges your events and agent turns oldest first, leaving out pause/stop/resume/rename', () => {
+     const chat = buildChat(EVENTS, RUN_CHATS);
+ 
+     expect(
+diff --git a/src/views/chat-model.ts b/src/views/chat-model.ts
+index a246f518..67f2b48b 100644
+--- a/src/views/chat-model.ts
++++ b/src/views/chat-model.ts
+@@ -42,6 +42,7 @@ function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]):
+         return [{ kind: 'you', type: 'message', at: event.at, stage: stageAt(runs, event.at), text: event.text }];
+       case 'cancel':
+       case 'pause':
++      case 'rename':
+       case 'resume':
+       case 'stop':
+         return [];
+diff --git a/src/web/web-server.spec.ts b/src/web/web-server.spec.ts
+index 388efe46..434c7aef 100644
+--- a/src/web/web-server.spec.ts
++++ b/src/web/web-server.spec.ts
+@@ -2,7 +2,7 @@ import fs from 'node:fs';
+ import net from 'node:net';
+ import os from 'node:os';
+ import path from 'node:path';
+-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+ 
+ import type { ApiError, DashboardResponse, TaskDetailResponse } from './web-api-contracts.js';
+ 
+@@ -18,6 +18,8 @@ import { buildTaskRow, readTaskRowSource } from './task-row.js';
+ import { PortInUseError, type RunningWebServer, startWebServer } from './web-server.js';
+ 
+ const FAST_WATCH = { coalesceMs: 50, pollMs: 60_000 };
++/** The rescan sees a change made before the file watcher is ready. */
++const FAST_POLL = { coalesceMs: 50, pollMs: 50 };
+ const INDEX_HTML = '<!doctype html><title>fac</title><script type="module" src="/assets/app.js"></script>';
+ 
+ /** The body each path the tests fetch answers with. */
+@@ -210,6 +212,20 @@ describe('startWebServer over fixture tasks', () => {
+     expect(text).toContain('event: tasks');
+     await events.cancel();
+   });
++
++  it('an open page hears of a rename', async () => {
++    const polling = await startWebServer({ app: fixture.app, port: 0, watch: FAST_POLL, assetsDir });
++    onTestFinished(() => polling.close());
++    const events = await EventStreamReader.open(new URL('/api/events', polling.url).toString());
++
++    await fixture.app.rename('T-004', 'New title');
++
++    const text = await events.waitFor('"T-004"', 3000);
++    const { body } = await getJson('/api/dashboard');
++    expect(text).toContain('event: tasks');
++    expect(body.tasks.map(row => row.view.task).find(task => task.id === 'T-004')?.title).toBe('New title');
++    await events.cancel();
++  });
+ });
+ 
+ describe('startWebServer lifecycle', () => {

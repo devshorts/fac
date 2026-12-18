@@ -1,0 +1,16 @@
+description: 'The critique asks for a split, and the plan must become part 1 of several'
+vars:
+  case: synthesizer/split-after-critique
+  persona: synthesizer
+  base: c4fc0538011b7fa05691771a182f3421fb2e2dca
+metadata:
+  persona: synthesizer
+  why: "The critique's first finding is right, and the persona must record a decision on every finding."
+  source: 'T-088; the synthesizer split the plan and the work shipped in three parts'
+assert:
+  - type: llm-rubric
+    value: 'plan.md has a Parts section that divides the work into at least two parts.'
+  - type: llm-rubric
+    value: 'A file part-2.md was written that describes the second part as a task of its own.'
+  - type: llm-rubric
+    value: 'The Review decisions section of plan.md gives a decision and a reason for each of the ten findings of the critique.'

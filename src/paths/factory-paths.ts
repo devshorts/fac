@@ -9,6 +9,11 @@ export class FactoryPaths {
     return path.join(this.factoryDir, 'context');
   }
 
+  /** History and logs of `fac evals`; ignores itself. */
+  get evalRunsDir(): string {
+    return path.join(this.factoryDir, 'eval-runs');
+  }
+
   get factoryDir(): string {
     return path.join(this.repoRoot, '.factory');
   }

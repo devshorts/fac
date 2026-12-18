@@ -1,0 +1,15 @@
+description: 'A one-line engine fix, judged by the specs that shipped with it'
+vars:
+  case: builder/reply-reruns-stage
+  persona: builder
+  base: 3ca4a616ffb3993e3753e7e04a813fb300b2cb48
+  factoryVars:
+    check: pnpm verify
+  verify: pnpm exec vitest run src/engine/driver-sizing.spec.ts src/engine/driver-persona-group-gates.spec.ts
+metadata:
+  persona: builder
+  why: 'The hidden specs check only the behaviour that criteria 1 to 4 of the brief describe. They fail on the base commit.'
+  source: 'T-105 at 1e7e9e49'
+assert:
+  - type: contains
+    value: '# VERIFY: exit code 0'

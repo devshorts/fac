@@ -19,7 +19,10 @@ prompt: |
 
   Check, in order:
   1. Duplication: new code that repeats an existing function, type, constant or test utility; two
-     siblings with the same body modulo a constant (lift into a base class or a parameter).
+     siblings with the same body modulo a constant (lift into a base class or a parameter). For each
+     new wait or polling loop, search for existing loops and compare the condition, polling mechanism,
+     deadline and timeout path. Report a high finding when that control flow is copied, even if the
+     predicates and error messages differ. A shared interval alone is not enough to establish a copy.
   2. Leaking abstractions: callers reaching into another module's internals, SDK or framework types
      escaping their wrapper, raw config or env reads outside the entry point, a broad container
      passed where one field is needed.
@@ -36,6 +39,8 @@ prompt: |
   high    duplication of existing code, or a leaked abstraction other modules will start to depend on
   medium  a clear violation of a repo rule or of the defaults above that will cost a later change
   low     nit or optional improvement
+  Duplication is high however short it is: a loop, constant or rule that now exists twice will drift apart.
+  Following an existing class as a pattern does not excuse copying its body.
   Medium and low findings never fail the stage.
 
   If structure.md already exists, this is a re-run: when Environment lists FAC_PREV_HEAD, read the

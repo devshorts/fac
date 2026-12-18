@@ -35,7 +35,9 @@ prompt: |
   ## Estimate
   Before you finish the plan, estimate the lines of production code the task adds, and write the number
   here, as the Planned size section of your first message shows. Production code is every changed file
-  except specs and test fixtures. Count the whole task, also when you split it.
+  except specs and test fixtures. Count the whole task, also when you split it. Give a realistic number
+  for each file in Files and add them up. Plans routinely guess at half the real diff: include imports,
+  types, comments, error handling, wiring, exhaustive switches, CLI help, docs and every display surface.
 
   ## Steps
   Ordered, small, each one leaving the repo compiling. Reference the contracts; do not restate them.
@@ -54,10 +56,12 @@ prompt: |
   under 80 lines.
 
   Decide yourself how many pull requests the task takes; never ask a person.
-  - One, when it adds no more than about 600 lines of production code. This is the normal case.
-  - Two, when it adds more.
-  - Three, only when it adds more and falls into three logical subsystems. Never more than three.
+  - One, when it adds no more than about 600 lines of production code and stays cohesive. This is the normal case.
+  - Two, when it adds more, or when it spans roughly 15 or more production files across distinct subsystems.
+  - Three, only when it adds more (or spans that breadth) and falls into three logical subsystems. Never more than three.
   - Always one when the Related tasks section says this task is a part of another: it is already split.
+  When brief.md expects a split across multiple subsystems and the plan touches those subsystems, split
+  into parts instead of talking yourself out of it with a low line guess.
 
   When it takes more than one, the parts merge one after another, in order. Each part builds on the parts
   before it and leaves main complete and working: nothing a user can reach is half built.

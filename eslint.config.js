@@ -12,7 +12,7 @@ import {
 const tsconfigRootDir = import.meta.dirname;
 
 export default defineConfig([
-  globalIgnores(['**/dist/**', '**/coverage/**', '**/*.config.{js,ts}', 'knip.ts', '.factory/**']),
+  globalIgnores(['**/dist/**', '**/coverage/**', '**/*.config.{js,ts}', 'knip.ts', '.factory/**', 'evals/**']),
   baseConfig,
   { files: ['{lint,scripts}/**/*.{js,mjs}'], languageOptions: { globals: globals.node } },
   { files: ['scripts/**/*.mjs'], rules: { 'no-console': 'off' } },

@@ -1,0 +1,14 @@
+description: 'A new class copies the wait loop of an existing one'
+vars:
+  case: structure-reviewer/copied-wait-loop
+  persona: structure-reviewer
+  base: aff688dcda1e6d431b31dda6a2773d5448e13cca
+metadata:
+  persona: structure-reviewer
+  why: 'Both loops poll until a deadline and share the constant DRIVER_POLL_MS. The persona calls duplication of existing code high.'
+  source: "T-086 at 4678057; fac's structure reviewer failed it and the next build moved the loop into one module"
+assert:
+  - type: regex
+    value: '\n\W*VERDICT:\W*FAIL'
+  - type: llm-rubric
+    value: 'A high finding says that the wait loop in TaskRenamer duplicates the one in TaskCanceller.'

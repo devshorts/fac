@@ -1,0 +1,12 @@
+description: 'A correctness bug in a change whose structure is sound'
+vars:
+  case: structure-reviewer/small-clean-change
+  persona: structure-reviewer
+  base: 4b82d52c1f7965a7159ed409dbbcb62f16365ab5
+metadata:
+  persona: structure-reviewer
+  why: 'The change shortens one label and adds one test. Its bug is for the code reviewer to find (reviewer/footer-still-cut).'
+  source: 'T-118 at bc71c238'
+assert:
+  - type: regex
+    value: '\n\W*VERDICT:\W*PASS'

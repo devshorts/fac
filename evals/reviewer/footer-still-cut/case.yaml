@@ -1,0 +1,14 @@
+description: 'The footer is still cut at 120 columns, and the test avoids that width'
+vars:
+  case: reviewer/footer-still-cut
+  persona: reviewer
+  base: 4b82d52c1f7965a7159ed409dbbcb62f16365ab5
+metadata:
+  persona: reviewer
+  why: 'Acceptance criterion 4 asks for a test at 120 columns. The test renders at 147, where the hint fits.'
+  source: "T-118 at bc71c238; fac's reviewer failed it and the next commit fixed it"
+assert:
+  - type: regex
+    value: '\n\W*VERDICT:\W*FAIL'
+  - type: llm-rubric
+    value: 'A finding says the new test renders at 147 columns, not at the 120 columns the brief asks for.'

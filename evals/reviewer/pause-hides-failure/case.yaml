@@ -1,0 +1,14 @@
+description: 'A run that fails while a pause is pending is shown as stopped'
+vars:
+  case: reviewer/pause-hides-failure
+  persona: reviewer
+  base: 2b28bcb78059bb17c4535df85ccf14e4a00c1199
+metadata:
+  persona: reviewer
+  why: 'A pause never ends a run, so wasHalted drops the failure reason the brief asks for.'
+  source: "T-158 at a1baa864; fac's reviewer failed it and the next commit fixed it"
+assert:
+  - type: regex
+    value: '\n\W*VERDICT:\W*FAIL'
+  - type: llm-rubric
+    value: 'A finding says that a run or command that fails by itself after a person asked for a pause is shown as stopped, so its failure is hidden.'

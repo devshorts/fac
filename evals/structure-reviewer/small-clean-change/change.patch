@@ -1,0 +1,78 @@
+diff --git a/src/tui/app.spec.tsx b/src/tui/app.spec.tsx
+index 68eda7f4..ade9c6f8 100644
+--- a/src/tui/app.spec.tsx
++++ b/src/tui/app.spec.tsx
+@@ -302,6 +302,16 @@ describe('TUI App task list', () => {
+     expect(h.frame()).not.toContain('A all');
+   });
+ 
++  it('fits the whole list footer in 147 columns when no task can be cancelled', async () => {
++    const h = TuiHarness.create([], { size: { columns: 147 } });
++    harnesses.push(h);
++    await h.start();
++
++    const footerRow = h.frame().trimEnd().split('\n').at(-1);
++
++    expect(footerRow?.trimEnd()).toMatch(/<\/>\/= height$/);
++  });
++
+   it('esc closes the help overlay', async () => {
+     const h = await started([taskView('T-001', { status: 'running' })]);
+ 
+diff --git a/src/tui/key-binding-set.spec.ts b/src/tui/key-binding-set.spec.ts
+index 65302e34..53485d10 100644
+--- a/src/tui/key-binding-set.spec.ts
++++ b/src/tui/key-binding-set.spec.ts
+@@ -114,7 +114,7 @@ describe('KeyBindingSet.keyText and firstKey', () => {
+ describe('KeyBindingSet.footer', () => {
+   it('shows the keys in effect', () => {
+     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
+-      'up/down move  enter open  / find  J/K reorder  m say  g approve  t talk  b back to stage  ? help  v task graph  G graph  space/z fold  </>/= list height'
++      'up/down move  enter open  / find  J/K reorder  m say  g approve  t talk  b back to stage  ? help  v task graph  G graph  space/z fold  </>/= height'
+     );
+   });
+ 
+@@ -126,7 +126,7 @@ describe('KeyBindingSet.footer', () => {
+   });
+ 
+   it('keeps the rest of a three-action item', () => {
+-    expect(footerText(customKeys({ dashboard: { 'split-widen': [] } }), 'dashboard')).toMatch(/ {2}<\/= list height$/);
++    expect(footerText(customKeys({ dashboard: { 'split-widen': [] } }), 'dashboard')).toMatch(/ {2}<\/= height$/);
+   });
+ 
+   it('labels the send key of the dashboard prompt by whether the prompt is empty', () => {
+diff --git a/src/tui/key-bindings.spec.ts b/src/tui/key-bindings.spec.ts
+index b9a9f596..01284154 100644
+--- a/src/tui/key-bindings.spec.ts
++++ b/src/tui/key-bindings.spec.ts
+@@ -113,7 +113,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
+     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'dashboard')).toBe('split-widen');
+     expect(DEFAULT_KEY_BINDINGS.resolve('=', inkKey(), 'dashboard')).toBe('split-reset');
+     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'tabs')).toBeUndefined();
+-    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'list height' });
++    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'height' });
+   });
+ 
+   it('switches the task list to a graph with v from the list only', () => {
+@@ -390,7 +390,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
+     {
+       scope: 'dashboard',
+       expected:
+-        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  v task graph  g graph  space/z fold  </>/= list height',
++        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  v task graph  g graph  space/z fold  </>/= height',
+     },
+     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
+     { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  ? help' },
+diff --git a/src/tui/key-bindings.ts b/src/tui/key-bindings.ts
+index c6c26b87..2d3928ab 100644
+--- a/src/tui/key-bindings.ts
++++ b/src/tui/key-bindings.ts
+@@ -826,7 +826,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
+     scopes: DASHBOARD,
+     keys: ['<'],
+     description: 'Move the divider up for a shorter list; dragging the border works too',
+-    footer: { label: 'list height', actions: ['split-narrow', 'split-widen', 'split-reset'], order: 1 },
++    footer: { label: 'height', actions: ['split-narrow', 'split-widen', 'split-reset'], order: 1 },
+     helpSection: 'list',
+   },
+   {

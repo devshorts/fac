@@ -13,6 +13,7 @@ import {
   Invocation,
   registerCommand,
 } from './command-spec.js';
+import { evalsCommand } from './evals-command.js';
 import { everydayCommands } from './everyday-commands.js';
 import { helpCommand } from './help-command.js';
 import { inspectCommands } from './inspect-commands.js';
@@ -51,6 +52,7 @@ export function allCommandSpecs(context: CliContext): CommandSpec[] {
     ...steeringCommands(context),
     queueCommand(context),
     ...inspectCommands(context),
+    evalsCommand(context),
     ...internalCommands(context),
   ];
 }

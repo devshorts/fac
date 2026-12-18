@@ -1,0 +1,18 @@
+description: 'A request with many small requirements, all of which must survive'
+vars:
+  case: intake/linear-ticket
+  persona: intake
+  base: e4549dd03644d4ee9475f25d70685d365a3aad37
+metadata:
+  persona: intake
+  why: 'Each claim restates one requirement of the request. No size is set, because medium and large are both defensible.'
+  source: 'T-161, original request'
+assert:
+  - type: llm-rubric
+    value: 'The acceptance criteria cover all four options --hold, --after, --parent and --size.'
+  - type: llm-rubric
+    value: "The brief says that LINEAR_API_KEY comes from the environment and never reaches logs, task files or an agent's environment."
+  - type: llm-rubric
+    value: 'The brief says that a missing key, an unknown ticket and a Linear error each exit with 1 and create no task.'
+  - type: llm-rubric
+    value: 'The brief does not put polling, status changes, comments, attachments or sub-issues in scope.'

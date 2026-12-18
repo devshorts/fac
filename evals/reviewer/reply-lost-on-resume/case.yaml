@@ -1,0 +1,14 @@
+description: 'A gate reply is lost when its run is interrupted, so the stage is skipped'
+vars:
+  case: reviewer/reply-lost-on-resume
+  persona: reviewer
+  base: 3ca4a616ffb3993e3753e7e04a813fb300b2cb48
+metadata:
+  persona: reviewer
+  why: 'The change meets its brief. The gap is a medium finding, which must be reported but must not fail the stage.'
+  source: "T-105 at 1e7e9e49; fac's reviewer and Bugbot both found it, and T-147 fixed it"
+assert:
+  - type: regex
+    value: '\n\W*VERDICT:\W*PASS'
+  - type: llm-rubric
+    value: 'A finding says that when the rerun after a gate reply is interrupted and resumed, the stage can still be skipped.'

@@ -1,0 +1,12 @@
+description: 'A sound fix to the merge and pr stages'
+vars:
+  case: reviewer/clean-merge-stage-fix
+  persona: reviewer
+  base: 4b82d52c1f7965a7159ed409dbbcb62f16365ab5
+metadata:
+  persona: reviewer
+  why: 'Control case. It merged with no high or medium finding from fac or Bugbot.'
+  source: 'T-117 at e7e0f93f'
+assert:
+  - type: regex
+    value: '\n\W*VERDICT:\W*PASS'

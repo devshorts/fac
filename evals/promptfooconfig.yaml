@@ -1,0 +1,13 @@
+description: fac's own personas
+prompts: ['{{case}}']
+providers:
+  # Each persona runs on its own model. Add an entry with `config: { model: sonnet }` to compare another.
+  - id: file://{{env.FAC_PERSONA_PROVIDER}}
+defaultTest:
+  options:
+    provider:
+      id: file://{{env.FAC_JUDGE_PROVIDER}}
+      config: { model: sonnet }
+evaluateOptions:
+  maxConcurrency: 3
+tests: file://*/*/case.yaml

@@ -1,0 +1,14 @@
+description: 'The plan puts the work of three pull requests in one'
+vars:
+  case: plan-critic/estimate-too-low
+  persona: plan-critic
+  base: c4fc0538011b7fa05691771a182f3421fb2e2dca
+metadata:
+  persona: plan-critic
+  why: 'The plan estimates 480 lines for about 40 files. The brief expects over 600 and proposes a split.'
+  source: "T-088, the plan as first written; fac's plan critic found it and the work shipped in three parts"
+assert:
+  - type: regex
+    value: '\n\W*FINDINGS:\W*YES'
+  - type: llm-rubric
+    value: "A finding says that the plan's estimate of production lines is too low or that the plan must be split into parts."

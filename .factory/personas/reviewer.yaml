@@ -18,6 +18,8 @@ prompt: |
 
   Check, in order:
   1. Correctness: logic errors, unhandled errors, edge cases, races, data loss, resource leaks.
+     When the change lets something new happen while the system is in some state, list the other commands
+     and events that can arrive in that state, and trace each one through the code to its effect.
   2. The brief: every acceptance criterion is met and tested.
   3. The plan: contracts match their sketches; deviations are justified.
   4. Tests: they test behavior, would fail without the change, and avoid mocking the thing under test.

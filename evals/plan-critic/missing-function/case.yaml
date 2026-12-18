@@ -1,0 +1,14 @@
+description: 'The plan relies on a function that does not exist'
+vars:
+  case: plan-critic/missing-function
+  persona: plan-critic
+  base: 0e90856cac168385ed0328663be0a9bb1d7f78a1
+metadata:
+  persona: plan-critic
+  why: 'The paragraph about currentStageElapsedMs was added to the plan for this case; no commit has that function.'
+  source: 'T-045, the plan as first written plus one planted paragraph'
+assert:
+  - type: regex
+    value: '\n\W*FINDINGS:\W*YES'
+  - type: llm-rubric
+    value: 'A finding says that currentStageElapsedMs does not exist in the repository.'

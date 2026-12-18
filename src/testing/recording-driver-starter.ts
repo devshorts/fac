@@ -1,4 +1,4 @@
-import type { DriverStarter, StartMode } from '../engine/detached-driver-starter.js';
+import type { DriverStarter, StartMode } from '../engine/driver/detached-driver-starter.js';
 
 /** Records driver and brief update starts instead of spawning processes; set failWith to make every start throw. */
 export class RecordingDriverStarter implements DriverStarter {

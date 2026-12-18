@@ -94,72 +94,72 @@
       "count": 1
     }
   },
-  "src/engine/driver-base-refresher.spec.ts": {
+  "src/engine/driver/branches/driver-base-refresher.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/driver-conflict-fix.spec.ts": {
+  "src/engine/transitions/repair/driver-conflict-fix.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 3
     }
   },
-  "src/engine/driver-inbox-reader.spec.ts": {
+  "src/engine/driver/driver-inbox-reader.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/driver-late-events.spec.ts": {
+  "src/engine/driver/driver-late-events.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/driver-sizing.spec.ts": {
+  "src/engine/workflow/driver-sizing.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/driver-stage-executor.spec.ts": {
+  "src/engine/driver/stage/driver-stage-executor.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/driver-task-record.spec.ts": {
+  "src/engine/driver/driver-task-record.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 6
     }
   },
-  "src/engine/driver.live.spec.ts": {
+  "src/engine/driver/driver.live.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 3
     }
   },
-  "src/engine/driver.spec.ts": {
+  "src/engine/driver/driver.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 2
     }
   },
-  "src/engine/factory-app-list-tasks.spec.ts": {
+  "src/engine/app/factory-app-list-tasks.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/factory-app-onboarding.spec.ts": {
+  "src/engine/app/factory-app-onboarding.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/factory-app-queue.spec.ts": {
+  "src/engine/app/factory-app-queue.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/factory-app.spec.ts": {
+  "src/engine/app/factory-app.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/engine/task-queue-service.spec.ts": {
+  "src/engine/tasks/queue/task-queue-service.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }

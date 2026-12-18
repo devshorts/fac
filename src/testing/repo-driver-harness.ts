@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 import type { RunnerKind, TaskSize } from '../config/schema.js';
-import type { StartMode } from '../engine/detached-driver-starter.js';
+import type { StartMode } from '../engine/driver/detached-driver-starter.js';
 import type { DriveOutcome } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
@@ -14,8 +14,8 @@ import type { InboxEvent, TaskState, TaskStatus } from '../tasks/task-state.js';
 import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { CommitInput, TempRepo } from './temp-repo.js';
 
-import { type DriverDeps, TaskDriver } from '../engine/driver.js';
-import { FactoryApp } from '../engine/factory-app.js';
+import { FactoryApp } from '../engine/app/factory-app.js';
+import { type DriverDeps, TaskDriver } from '../engine/driver/driver.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';

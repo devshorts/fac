@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from '../config/init.js';
 import { loadFactoryConfig } from '../config/loader.js';
-import { onboardWorkflow } from '../engine/task-workflow.js';
+import { onboardWorkflow } from '../engine/workflow/task-workflow.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';

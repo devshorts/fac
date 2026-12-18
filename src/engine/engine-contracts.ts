@@ -20,17 +20,17 @@ import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { SplitProposal } from '../tasks/split-proposal.js';
 import type { TaskFamily } from '../tasks/task-family.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState, TicketRef } from '../tasks/task-state.js';
-import type { BoardPublishOutcome } from './board-publisher.js';
-import type { StartMode } from './detached-driver-starter.js';
-import type { ResumeTarget } from './resume-target.js';
-import type { StackLinkReport } from './stack-linker.js';
-import type { SkippedScope } from './task-scopes.js';
-import type { TaskView } from './task-view.js';
+import type { BoardPublishOutcome } from './app/board-publisher.js';
+import type { StackLinkReport } from './app/stack-linker.js';
+import type { SkippedScope } from './driver/checks/task-scopes.js';
+import type { StartMode } from './driver/detached-driver-starter.js';
+import type { TaskView } from './tasks/view/task-view.js';
+import type { ResumeTarget } from './workflow/resume-target.js';
 
-export type { ResumeTarget } from './resume-target.js';
-export type { TaskView } from './task-view.js';
+export type { ResumeTarget } from './workflow/resume-target.js';
+export type { TaskView } from './tasks/view/task-view.js';
 
-/** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
+/** Outcome of executing one stage, fed to applyStageResult (engine/transitions/transitions.ts). */
 export type StageResult =
   | {
       kind: 'pass';
@@ -45,11 +45,11 @@ export type StageResult =
       beforeGateFailed?: true;
     }
   | { kind: 'fail'; reason: string; failureContext: string }
-  /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
+  /** A command printed a `rebase conflict:` line (engine/driver/branches/rebase-conflict.ts) and exited non-zero. */
   | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
   /**
-   * A failing command or an agent's final message gave a `BLOCKED:` line (engine/blocked-report.ts), or the driver
-   * refused a persona's NO_CHANGES (engine/no-change-check.ts).
+   * A failing command or an agent's final message gave a `BLOCKED:` line (engine/signals/blocked-report.ts), or the driver
+   * refused a persona's NO_CHANGES (engine/driver/checks/no-change-check.ts).
    */
   | {
       kind: 'blocked';
@@ -58,18 +58,18 @@ export type StageResult =
       /** Replaces the note `<reason>; fix it, then fac resume <id>` when the reason already says what to do. */
       note?: string;
     }
-  /** A persona's final message gave a `NO_CHANGES: YES` line (engine/no-changes-line.ts). */
+  /** A persona's final message gave a `NO_CHANGES: YES` line (engine/signals/no-changes-line.ts). */
   | { kind: 'no-changes'; persona: string; reason: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' }
-  /** The stage's run, or its task, reached a limit of the workflow (engine/run-limits.ts). */
+  /** The stage's run, or its task, reached a limit of the workflow (engine/driver/limits/run-limits.ts). */
   | { kind: 'limit'; note: string }
   /**
    * The stage did not run: the task changes these files, and no person approved their current content
-   * (engine/path-rule-check.ts). contents has one entry per file.
+   * (engine/driver/checks/path-rule-check.ts). contents has one entry per file.
    */
   | { kind: 'path-hold'; files: string[]; contents: Readonly<Record<string, ContentId>> }
-  /** The stage did not run; stageSkipReason (engine/stage-skip.ts) says why. */
+  /** The stage did not run; stageSkipReason (engine/workflow/stage-skip.ts) says why. */
   | { kind: 'skipped' };
 
 /**

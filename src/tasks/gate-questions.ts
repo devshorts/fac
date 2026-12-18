@@ -10,7 +10,7 @@ import {
 } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
 import { parseJson } from '../config/zod-issues.js';
-import { findStage } from '../engine/stage-lookup.js';
+import { findStage } from '../engine/workflow/stage-lookup.js';
 import { HttpsUrlSchema } from './task-artifact.js';
 
 /** Task-folder file name. */

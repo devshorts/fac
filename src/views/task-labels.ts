@@ -1,5 +1,5 @@
-import type { ResumeTarget } from '../engine/resume-target.js';
-import type { BriefChatView, EndedDependencies, TaskView } from '../engine/task-view.js';
+import type { BriefChatView, EndedDependencies, TaskView } from '../engine/tasks/view/task-view.js';
+import type { ResumeTarget } from '../engine/workflow/resume-target.js';
 import type { Hold, SizeSource, TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { escalationStep } from '../config/escalation.js';
@@ -14,8 +14,8 @@ import {
   type RunnerKind,
 } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
-import { findStage } from '../engine/stage-lookup.js';
-import { stageFitsSize } from '../engine/stage-skip.js';
+import { findStage } from '../engine/workflow/stage-lookup.js';
+import { stageFitsSize } from '../engine/workflow/stage-skip.js';
 import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
 import { latestRuns } from '../tasks/latest-round.js';

@@ -16,7 +16,7 @@ import {
   TaskSizeSchema,
   type Workflow,
 } from '../config/schema.js';
-import { sizeSkipReason } from '../engine/stage-skip.js';
+import { sizeSkipReason } from '../engine/workflow/stage-skip.js';
 import { stageRuns } from '../tasks/latest-round.js';
 import { type TaskState, type TaskStatus, TERMINAL_STATUSES } from '../tasks/task-state.js';
 

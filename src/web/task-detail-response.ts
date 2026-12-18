@@ -1,7 +1,7 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { RunLogCaches } from './run-log-caches.js';
 
-import { conversationRuns, type TaskView } from '../engine/task-view.js';
+import { conversationRuns, type TaskView } from '../engine/tasks/view/task-view.js';
 import { buildDecisionLog } from '../tasks/decision-log.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildChat } from '../views/chat-model.js';

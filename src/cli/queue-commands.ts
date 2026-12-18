@@ -3,9 +3,9 @@ import type { QueueMove } from '../queue/task-queue.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 
-import { nextDependencyWait } from '../engine/dependency-wait.js';
 import { FactoryError } from '../engine/errors.js';
-import { configForTask } from '../engine/task-workflow.js';
+import { nextDependencyWait } from '../engine/tasks/queue/dependency-wait.js';
+import { configForTask } from '../engine/workflow/task-workflow.js';
 import { isWaitingInQueue } from '../queue/task-queue.js';
 import { holdOf } from '../tasks/task-state.js';
 import { dependencyWaitLabel, queueMarkers } from '../views/task-labels.js';

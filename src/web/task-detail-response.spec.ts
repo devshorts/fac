@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { configForTask } from '../engine/task-workflow.js';
+import { configForTask } from '../engine/workflow/task-workflow.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { agentRun, FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { RunTimes } from '../testing/run-times.js';

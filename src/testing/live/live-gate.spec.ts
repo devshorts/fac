@@ -10,7 +10,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const LIVE_SPEC_FILES = [
   'src/runners/claude-runner.live.spec.ts',
   'src/runners/agy-runner.live.spec.ts',
-  'src/engine/driver.live.spec.ts',
+  'src/engine/driver/driver.live.spec.ts',
 ];
 
 interface TestGlobs {
@@ -63,7 +63,7 @@ describe('live test gate', () => {
   it('keeps live test files out of the default vitest config', async () => {
     const globs = await loadTestGlobs('vitest.config.ts');
 
-    expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(true);
+    expect(collects(globs, 'src/engine/driver/driver.spec.ts')).toBe(true);
 
     for (const file of LIVE_SPEC_FILES) {
       expect(collects(globs, file), `collects ${file}`).toBe(false);
@@ -73,7 +73,7 @@ describe('live test gate', () => {
   it('collects only live test files in the live vitest config', async () => {
     const globs = await loadTestGlobs('vitest.live.config.ts');
 
-    expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(false);
+    expect(collects(globs, 'src/engine/driver/driver.spec.ts')).toBe(false);
 
     for (const file of LIVE_SPEC_FILES) {
       expect(collects(globs, file), `collects ${file}`).toBe(true);

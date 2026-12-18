@@ -1,12 +1,12 @@
 import { Lexer, type Token } from 'marked';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import type { EndedDependencies } from '../engine/task-view.js';
+import type { EndedDependencies } from '../engine/tasks/view/task-view.js';
 import type { StageHold } from '../queue/stage-holds.js';
 import type { ArtifactSource } from './task-artifacts.js';
 
-import { BLOCKED_PREFIX } from '../engine/blocked-report.js';
-import { parseRebaseConflict } from '../engine/rebase-conflict.js';
+import { parseRebaseConflict } from '../engine/driver/branches/rebase-conflict.js';
+import { BLOCKED_PREFIX } from '../engine/signals/blocked-report.js';
 import { sectionTokens } from '../markdown/section-tokens.js';
 import { commandLogStderr } from '../runners/log-format.js';
 import { describeGateProblem, type GateQuestions, readGateQuestions } from '../tasks/gate-questions.js';

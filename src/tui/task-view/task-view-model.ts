@@ -9,7 +9,7 @@ import type { BoardLink } from '../../views/gate-boards.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 import type { TaskViewLayout } from '../screen-layout.js';
 
-import { configForTask } from '../../engine/task-workflow.js';
+import { configForTask } from '../../engine/workflow/task-workflow.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';

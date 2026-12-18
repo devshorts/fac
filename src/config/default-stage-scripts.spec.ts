@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { parseBlockedReason } from '../engine/blocked-report.js';
 import {
   BASE_COMMITS_PREFIX,
   CONFLICT_INSTRUCTION,
   parseRebaseConflict,
   REBASE_CONFLICT_PREFIX,
   type RebaseConflict,
-} from '../engine/rebase-conflict.js';
+} from '../engine/driver/branches/rebase-conflict.js';
+import { parseBlockedReason } from '../engine/signals/blocked-report.js';
 import { BrokenGitSetup } from '../testing/broken-git-setup.js';
 import { BuiltCli } from '../testing/built-cli.js';
 import { SCOPE_FOLDERS, ScopeFixture } from '../testing/scope-fixture.js';

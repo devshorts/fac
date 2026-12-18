@@ -15,7 +15,7 @@ import type { StageTimelineView } from './task-view/stage-timeline-view.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { errorMessage } from '../engine/errors.js';
-import { configForTask } from '../engine/task-workflow.js';
+import { configForTask } from '../engine/workflow/task-workflow.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
 import { fileFlowTextLines } from '../graph/file-flow-text.js';

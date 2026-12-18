@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { StackLinkReport } from '../engine/stack-linker.js';
+import type { StackLinkReport } from '../engine/app/stack-linker.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { BriefFixture } from '../testing/brief-fixture.js';

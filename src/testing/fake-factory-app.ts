@@ -13,8 +13,8 @@ import type {
   RenameReport,
   TaskView,
 } from '../engine/engine-contracts.js';
-import type { ResumeTarget } from '../engine/resume-target.js';
-import type { BriefChatView, EndedDependencies } from '../engine/task-view.js';
+import type { BriefChatView, EndedDependencies } from '../engine/tasks/view/task-view.js';
+import type { ResumeTarget } from '../engine/workflow/resume-target.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -34,9 +34,9 @@ import type {
 } from '../tasks/task-state.js';
 
 import { type FactoryConfig, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
+import { hearsStageMessages } from '../engine/driver/stage/stage-session.js';
 import { FactoryError } from '../engine/errors.js';
-import { hearsStageMessages } from '../engine/stage-session.js';
-import { taskNeedsYou } from '../engine/task-links.js';
+import { taskNeedsYou } from '../engine/tasks/view/task-links.js';
 import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';

@@ -1,7 +1,7 @@
 import type { InboxEvent, RunKind, RunUsage } from '../tasks/task-state.js';
 
 import { personaEntries, type Stage } from '../config/schema.js';
-import { stageFitsSize } from '../engine/stage-skip.js';
+import { stageFitsSize } from '../engine/workflow/stage-skip.js';
 import { latestRound } from '../tasks/latest-round.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { taskVisits, type Visits } from './send-backs.js';

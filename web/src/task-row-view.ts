@@ -1,4 +1,4 @@
-import type { TaskView } from '../../src/engine/task-view.js';
+import type { TaskView } from '../../src/engine/tasks/view/task-view.js';
 
 import { type TaskStatus, TERMINAL_STATUSES } from '../../src/tasks/task-state.js';
 import { brainstormSuffix } from '../../src/views/brainstorm-text.js';

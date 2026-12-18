@@ -1,9 +1,9 @@
 import type { FeatureDeps, KeyFeature } from '../key-feature.js';
 import type { StagePickerControl } from './use-stage-picker.js';
 
-import { resumableStages } from '../../engine/resume-stage.js';
-import { missingStageMessage } from '../../engine/stage-lookup.js';
-import { configForTask } from '../../engine/task-workflow.js';
+import { resumableStages } from '../../engine/workflow/resume-stage.js';
+import { missingStageMessage } from '../../engine/workflow/stage-lookup.js';
+import { configForTask } from '../../engine/workflow/task-workflow.js';
 import { RESUMABLE_STATUSES } from '../../tasks/task-state.js';
 import { withStartOutcome } from '../../views/start-outcome.js';
 import { pressedKey, requireSelected } from '../key-feature.js';

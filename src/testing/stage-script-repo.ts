@@ -7,7 +7,7 @@ import type { ShellRunResult } from '../process/process-launcher.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
 
-import { buildCommandEnv } from '../engine/command-env.js';
+import { buildCommandEnv } from '../engine/driver/stage/command-env.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';

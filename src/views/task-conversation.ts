@@ -2,7 +2,7 @@ import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { InboxEvent } from '../tasks/task-state.js';
 import type { RunChatCache } from './run-chat-cache.js';
 
-import { conversationRuns } from '../engine/task-view.js';
+import { conversationRuns } from '../engine/tasks/view/task-view.js';
 import { BRIEF_CHAT_STAGE } from '../tasks/brief-chat.js';
 import { buildChat, type ChatBlock, type ChatEntry, foldChat, type RunChat } from './chat-model.js';
 import { briefFailure, workingPersonas } from './task-labels.js';

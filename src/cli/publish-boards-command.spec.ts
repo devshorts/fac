@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import type { BoardPublishOutcome } from '../engine/board-publisher.js';
+import type { BoardPublishOutcome } from '../engine/app/board-publisher.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { DriverHarness } from '../testing/driver-harness.js';

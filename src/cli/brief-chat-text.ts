@@ -1,4 +1,4 @@
-import type { BriefChatView } from '../engine/task-view.js';
+import type { BriefChatView } from '../engine/tasks/view/task-view.js';
 
 /** What became of the task's brief update, e.g. "T-001: the brief update failed: the brief agent exited with code 2". */
 export function briefUpdateResult(taskId: string, briefChat: BriefChatView | undefined): string {

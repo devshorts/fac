@@ -2,7 +2,7 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 
-import { FactoryApp } from '../engine/factory-app.js';
+import { FactoryApp } from '../engine/app/factory-app.js';
 
 type FactoryAppConstructor = new (paths: FactoryPaths, config: FactoryConfig) => FactoryAppApi;
 

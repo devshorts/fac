@@ -5,7 +5,7 @@ import type { CommandSpec, Invocation } from './command-spec.js';
 
 import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
-import { configForTask } from '../engine/task-workflow.js';
+import { configForTask } from '../engine/workflow/task-workflow.js';
 import { alsoWaitsForLabel, dependencyGraphRows } from '../graph/dependency-graph.js';
 import { findingSummary } from '../graph/file-flow-labels.js';
 import { renderFileFlowSvg } from '../graph/file-flow-svg.js';

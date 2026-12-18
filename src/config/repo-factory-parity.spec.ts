@@ -5,7 +5,7 @@ import YAML from 'yaml';
 
 import type { Persona } from './schema.js';
 
-import { BLOCKED_PREFIX } from '../engine/blocked-report.js';
+import { BLOCKED_PREFIX } from '../engine/signals/blocked-report.js';
 import { formatGraphText } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { FactoryPaths } from '../paths/factory-paths.js';

@@ -1,4 +1,4 @@
-import type { TaskView } from '../../src/engine/task-view.js';
+import type { TaskView } from '../../src/engine/tasks/view/task-view.js';
 
 import { pillLabel, statusTone } from './task-row-view.js';
 

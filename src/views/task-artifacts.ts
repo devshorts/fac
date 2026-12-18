@@ -1,4 +1,4 @@
-import type { TaskView } from '../engine/task-view.js';
+import type { TaskView } from '../engine/tasks/view/task-view.js';
 import type { TicketRef } from '../tasks/task-state.js';
 import type { ChatEntry } from './chat-model.js';
 

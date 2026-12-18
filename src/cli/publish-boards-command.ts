@@ -2,7 +2,7 @@ import type { CollectedOutput } from '../process/collected-output.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
-import { BOARDS_NOT_PUBLISHED_PREFIX } from '../engine/board-publisher.js';
+import { BOARDS_NOT_PUBLISHED_PREFIX } from '../engine/app/board-publisher.js';
 import { recordedArtifactText } from './gate-commands.js';
 
 export function publishBoardsCommand(context: CliContext): CommandSpec {

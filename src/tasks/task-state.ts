@@ -23,7 +23,7 @@ export const TaskStatusSchema = z.enum([
 ]);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
-/** change: a normal task through the repo's workflow. onboard: fac's built-in onboarding workflow (engine/task-workflow.ts). */
+/** change: a normal task through the repo's workflow. onboard: fac's built-in onboarding workflow (engine/workflow/task-workflow.ts). */
 export const TaskKindSchema = z.enum(['change', 'onboard']);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
 

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { parseSignals } from '../engine/signals.js';
+import { parseSignals } from '../engine/signals/signals.js';
 import { systemEnv } from '../env/runtime-env.js';
 import { LIVE_MODELS, LiveCli, liveCliLookupFromProcess } from '../testing/live/live-cli.js';
 import { LiveRunnerFixture, liveToken } from '../testing/live/live-runner-fixture.js';

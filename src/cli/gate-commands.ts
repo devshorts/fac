@@ -2,8 +2,8 @@ import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { declaredGateNote } from '../engine/stage-lookup.js';
-import { configForTask } from '../engine/task-workflow.js';
+import { declaredGateNote } from '../engine/workflow/stage-lookup.js';
+import { configForTask } from '../engine/workflow/task-workflow.js';
 import {
   BOARDS_NOT_PUBLISHED,
   classifyPreview,

@@ -1,14 +1,14 @@
 import type { ConfiguredWorkflow, FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
-import type { EndedDependencies, TaskView } from '../engine/task-view.js';
+import type { EndedDependencies, TaskView } from '../engine/tasks/view/task-view.js';
 import type { NeverDoneStatus, TaskState } from '../tasks/task-state.js';
 import type { TaskFileLines } from '../views/task-artifacts.js';
 import type { RunLogCaches } from './run-log-caches.js';
 import type { DashboardResponse, NextCommand, TaskGate, TaskRow } from './web-api-contracts.js';
 
-import { addDependencyCommandLine, removeDependencyCommandLine } from '../engine/dependency-wait.js';
 import { FactoryError } from '../engine/errors.js';
-import { configForTask } from '../engine/task-workflow.js';
+import { addDependencyCommandLine, removeDependencyCommandLine } from '../engine/tasks/queue/dependency-wait.js';
+import { configForTask } from '../engine/workflow/task-workflow.js';
 import { NEVER_DONE_STATUSES } from '../tasks/task-state.js';
 import { brainstormNote } from '../views/brainstorm-text.js';
 import { boardPath, gateBoardLinks } from '../views/gate-boards.js';

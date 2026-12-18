@@ -1,4 +1,4 @@
-import type { TaskView } from '../engine/task-view.js';
+import type { TaskView } from '../engine/tasks/view/task-view.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { ChatEntry } from '../views/chat-model.js';
 import type { BoardLink } from '../views/gate-boards.js';

@@ -4,7 +4,7 @@ import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
 import type { RunChatCache } from '../../views/run-chat-cache.js';
 import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
 
-import { configForTask } from '../../engine/task-workflow.js';
+import { configForTask } from '../../engine/workflow/task-workflow.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questions.js';

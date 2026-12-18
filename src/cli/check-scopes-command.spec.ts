@@ -7,8 +7,8 @@ import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskState } from '../tasks/task-state.js';
 
 import { FactoryConfigError } from '../config/loader.js';
+import { FactoryApp } from '../engine/app/factory-app.js';
 import { FactoryError } from '../engine/errors.js';
-import { FactoryApp } from '../engine/factory-app.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';

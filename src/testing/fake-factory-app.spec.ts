@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { taskNeedsYou } from '../engine/task-links.js';
+import { taskNeedsYou } from '../engine/tasks/view/task-links.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { TaskStatusSchema } from '../tasks/task-state.js';
 import { FakeFactoryApp, taskView } from './fake-factory-app.js';

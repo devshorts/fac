@@ -1,7 +1,7 @@
 import type { HoldNext, TaskState } from '../tasks/task-state.js';
 
-import { endBrainstormCommandLine } from '../engine/brainstorm-command-line.js';
-import { hasCurrentStageSession } from '../engine/stage-session.js';
+import { endBrainstormCommandLine } from '../engine/app/brainstorm-command-line.js';
+import { hasCurrentStageSession } from '../engine/driver/stage/stage-session.js';
 import { isQueued } from '../tasks/task-state.js';
 
 type BrainstormingTask = Pick<TaskState, 'brainstorm' | 'id' | 'runs' | 'stage' | 'status'>;

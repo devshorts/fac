@@ -1,8 +1,8 @@
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
-import { blockedLine } from '../engine/blocked-report.js';
 import { FactoryError } from '../engine/errors.js';
+import { blockedLine } from '../engine/signals/blocked-report.js';
 import { firstGitErrorLine } from '../git/git-failure.js';
 import { GIT_NETWORK_ATTEMPTS, GIT_RETRY_WAIT_MS, runGitWithRetry } from '../git/git-network-retry.js';
 

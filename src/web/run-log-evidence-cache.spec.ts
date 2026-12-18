@@ -5,7 +5,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { RunLogEvidence } from '../views/run-explanations.js';
 
-import { FEEDBACK_OPENING } from '../engine/prompt-feedback.js';
+import { FEEDBACK_OPENING } from '../engine/prompts/prompt-feedback.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { agentRun, commandRun, FakeFactoryApp } from '../testing/fake-factory-app.js';
 import { RunLogCaches } from './run-log-caches.js';

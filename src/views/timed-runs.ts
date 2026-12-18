@@ -1,5 +1,5 @@
 import type { ConfiguredWorkflow } from '../config/schema.js';
-import type { TaskView } from '../engine/task-view.js';
+import type { TaskView } from '../engine/tasks/view/task-view.js';
 import type { RunRecord } from '../tasks/task-state.js';
 
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';

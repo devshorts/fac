@@ -6,8 +6,8 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { BranchChecks } from '../github/branch-checks.js';
 
 import { initFactory } from '../config/init.js';
-import { heldMessagesNote, RESUME_FAILURE_REASONS } from '../engine/held-messages.js';
-import { taskSlug } from '../engine/task-slug.js';
+import { heldMessagesNote, RESUME_FAILURE_REASONS } from '../engine/driver/personas/held-messages.js';
+import { taskSlug } from '../engine/tasks/task-slug.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { GhBranchChecks } from '../github/branch-checks.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';

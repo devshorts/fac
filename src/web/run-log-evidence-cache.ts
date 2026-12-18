@@ -5,9 +5,9 @@ import type { RunRecord } from '../tasks/task-state.js';
 import type { RunChatCache } from '../views/run-chat-cache.js';
 import type { CommandFailure, RunLogEvidence } from '../views/run-explanations.js';
 
-import { parseBlockedReason } from '../engine/blocked-report.js';
-import { feedbackOfPrompt } from '../engine/prompt-feedback.js';
-import { parseRebaseConflict } from '../engine/rebase-conflict.js';
+import { parseRebaseConflict } from '../engine/driver/branches/rebase-conflict.js';
+import { feedbackOfPrompt } from '../engine/prompts/prompt-feedback.js';
+import { parseBlockedReason } from '../engine/signals/blocked-report.js';
 import { RunLogReader } from '../logs/run-log-reader.js';
 import { commandLogText, loggedUserText, shortText } from '../runners/log-format.js';
 

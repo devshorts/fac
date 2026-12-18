@@ -1,7 +1,7 @@
 import type { GraphTask, WorkflowGraphInput } from '../graph/workflow-graph.js';
 import type { RunRecord } from '../tasks/task-state.js';
 
-import { onboardWorkflow } from '../engine/task-workflow.js';
+import { onboardWorkflow } from '../engine/workflow/task-workflow.js';
 import { EngineFixtures } from './engine-fixtures.js';
 import { SizedWorkflow } from './sized-workflow.js';
 

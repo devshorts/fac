@@ -222,7 +222,7 @@ const waitFields = {
   waitForConflicts: ConflictWaitSchema.optional(),
   /**
    * Before this stage runs, a person must approve every changed file that the base branch's pathRules name; absent =
-   * false. Set it on the stage that merges. See engine/path-rule-check.ts.
+   * false. Set it on the stage that merges. See engine/driver/checks/path-rule-check.ts.
    */
   enforcesPathRules: z.boolean().optional(),
 };
@@ -249,7 +249,7 @@ export const SizeCapSchema = z
 export type SizeCap = z.infer<typeof SizeCapSchema>;
 
 const sizeCapFields = {
-  /** Checked after the stage passes; see engine/size-cap.ts. Absent = no check. */
+  /** Checked after the stage passes; see engine/driver/checks/size-cap.ts. Absent = no check. */
   sizeCap: SizeCapSchema.optional(),
 };
 
@@ -267,7 +267,7 @@ const beforeGateFields = {
   beforeGate: BeforeGateSchema.optional(),
 };
 
-/** Limits on one agent run. Reaching one blocks the task for a person; see engine/run-limits.ts. */
+/** Limits on one agent run. Reaching one blocks the task for a person; see engine/driver/limits/run-limits.ts. */
 export const RunLimitsSchema = z.strictObject({
   /** US dollars; absent = no cost limit. Works only with a runner that reports a cost. */
   maxCostUsd: z.number().positive().optional(),
@@ -364,7 +364,7 @@ function checkSizesCovered(
 
 /**
  * Runs every entry that fits the task's size at the same time and combines their results, in list order, into one: the
- * stage passes only when every persona passes, and loops back at most once per round (see engine/persona-results.ts).
+ * stage passes only when every persona passes, and loops back at most once per round (see engine/driver/personas/persona-results.ts).
  */
 export const PersonaGroupStageSchema = z
   .strictObject({
@@ -382,7 +382,7 @@ export const PersonaGroupStageSchema = z
   .superRefine(checkSizesCovered);
 export type PersonaGroupStage = z.infer<typeof PersonaGroupStageSchema>;
 
-/** Runs `sh -c <run>` in the task worktree with the FAC_* environment (see engine/command-env.ts). */
+/** Runs `sh -c <run>` in the task worktree with the FAC_* environment (see engine/driver/stage/command-env.ts). */
 export const CommandStageSchema = z.strictObject({
   ...stageCommon,
   ...loopFields,
@@ -412,7 +412,7 @@ export type TrialChecksStage = z.infer<typeof TrialChecksStageSchema>;
 
 /**
  * A hook point named for the stage: runs the steps that the touched scopes attach to it, all at once, and passes when
- * every step passes. Skipped when no touched scope has a step here. See engine/driver-hook-steps.ts.
+ * every step passes. Skipped when no touched scope has a step here. See engine/driver/stage/driver-hook-steps.ts.
  */
 export const HookStageSchema = z.strictObject({ ...stageCommon, ...loopFields, hook: z.literal(true) });
 export type HookStage = z.infer<typeof HookStageSchema>;

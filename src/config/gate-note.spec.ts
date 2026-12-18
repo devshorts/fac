@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildCommandEnv } from '../engine/command-env.js';
+import { buildCommandEnv } from '../engine/driver/stage/command-env.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { gateNotePlaceholders, renderGateNote, unknownGateNotePlaceholders, usesPrNumber } from './gate-note.js';

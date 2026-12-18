@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { stageFitsSize } from '../engine/stage-skip.js';
+import { stageFitsSize } from '../engine/workflow/stage-skip.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { requiredValue } from '../testing/required-value.js';
 import { packageDefaultsDir } from './init.js';

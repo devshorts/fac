@@ -5,7 +5,7 @@ import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { LineEditorState } from '../line-editor.js';
 
-import { removeDependencyCommandLine } from '../../engine/dependency-wait.js';
+import { removeDependencyCommandLine } from '../../engine/tasks/queue/dependency-wait.js';
 import { stageHoldSubject } from '../../queue/stage-holds.js';
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';

@@ -2,8 +2,8 @@ import { onTestFinished } from 'vitest';
 
 import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 
-import { InboxRunChannel } from '../engine/driver-run-channel.js';
-import { TaskRecord } from '../engine/driver-task-record.js';
+import { TaskRecord } from '../engine/driver/driver-task-record.js';
+import { InboxRunChannel } from '../engine/driver/personas/driver-run-channel.js';
 import { DriverHarness } from './driver-harness.js';
 
 /** The inbox channel of a new task and a way to send it messages; the running test removes its repository. */

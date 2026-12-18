@@ -1,4 +1,4 @@
-import type { DependencyGraphTask } from './dependency-graph.js';
+import { type DependencyGraphTask, graphDependencies } from './dependency-graph.js';
 
 /** Drawn task id -> the real ids it waits for that are drawn or hidden. */
 export function drawnDependencies(
@@ -9,7 +9,7 @@ export function drawnDependencies(
   return new Map(
     tasks
       .filter(task => drawnIds.has(task.id))
-      .map(task => [task.id, task.dependsOn.filter(id => drawnIds.has(id) || hiddenUnder.has(id))])
+      .map(task => [task.id, graphDependencies(task).filter(id => drawnIds.has(id) || hiddenUnder.has(id))])
   );
 }
 

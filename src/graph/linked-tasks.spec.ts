@@ -56,6 +56,24 @@ describe('linkedTasks', () => {
     });
   });
 
+  describe('with T-002 done, depending on open T-001, and open T-003 waiting for T-002', () => {
+    const withDone: DependencyGraphTask[] = [
+      task('T-001'),
+      { ...task('T-002', ['T-001']), status: 'done' },
+      task('T-003', ['T-002']),
+    ];
+
+    it.each([
+      { taskId: 'T-001', linked: [] },
+      { taskId: 'T-002', linked: ['T-003'] },
+      { taskId: 'T-003', linked: ['T-002'] },
+    ])('links $taskId to $linked', ({ taskId, linked }) => {
+      const links = drawnDependencies(withDone, new Set(['T-001', 'T-002', 'T-003']), new Map());
+
+      expect([...linkedTasks(links, taskId, new Map())]).toEqual(linked);
+    });
+  });
+
   it('never links a collapsed task to itself', () => {
     const cycle = [task('A', ['B']), task('B', ['A'])];
     const hiddenUnder = new Map([['A', 'B']]);

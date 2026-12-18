@@ -106,6 +106,13 @@ function advance(task: TaskState, workflow: Workflow): TaskState {
   return moveToNext(rest, workflow);
 }
 
+/** pendingFeedback at a gate holds messages no agent has read yet, so it stays for the next agent run. */
+function approveGate(task: TaskState, workflow: Workflow): TaskState {
+  const { note: _note, ...rest } = task;
+
+  return moveToNext(rest, workflow);
+}
+
 /** From here on stageSkipReason skips every stage but cleanup. */
 function withNoChanges(task: TaskState, noChanges: NoChanges): TaskState {
   const {
@@ -390,7 +397,13 @@ function revise(task: TaskState, text: string, now: string): Transition {
   const { note: _note, conflictFix: _fix, ...rest } = withoutGateMarkers(settleLowEffortFix(task));
 
   return {
-    task: { ...rest, status: 'ready', pendingFeedback: text, repliedStage: task.stage, updatedAt: now },
+    task: {
+      ...rest,
+      status: 'ready',
+      pendingFeedback: joinTexts([task.pendingFeedback, text]),
+      repliedStage: task.stage,
+      updatedAt: now,
+    },
     effect: { kind: 'revise' },
   };
 }
@@ -567,7 +580,8 @@ function approve(task: TaskState, workflow: Workflow, input: { stage: string; no
     return ignored(task);
   }
 
-  const approved = task.pathHold === undefined ? advance(task, workflow) : approvePaths(task, task.pathHold.contents);
+  const approved =
+    task.pathHold === undefined ? approveGate(task, workflow) : approvePaths(task, task.pathHold.contents);
 
   return { task: { ...approved, updatedAt: input.now }, effect: NO_EFFECT };
 }
@@ -617,9 +631,7 @@ function turnBrainstormOff(task: TaskState, workflow: Workflow, now: string): Tr
   if (held.talked && hasCurrentStageSession(task)) {
     const { noChanges: _noChanges, ...open } = rest;
 
-    const feedback = task.pendingFeedback === undefined ? '' : `${task.pendingFeedback}\n\n`;
-
-    return revise(open, `${feedback}${BRAINSTORM_WRAP_UP}`, now);
+    return revise(open, BRAINSTORM_WRAP_UP, now);
   }
 
   return { task: { ...afterHold(rest, workflow, held.next), updatedAt: now }, effect: NO_EFFECT };

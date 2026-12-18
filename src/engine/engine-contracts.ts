@@ -152,13 +152,14 @@ export type InboxEffect =
 
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
- * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
+ * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate, but pendingFeedback
+ *   (messages held at the gate) stays for the next agent run; else ignored.
  * approve(stage) with pathHold: if awaiting_gate and stage === task.stage -> ready at the same stage, approvedFiles gains
  *   pathHold.contents, approvedPaths, note, pathHold and gateHeldByFac removed; the driver checks the branch again before the stage runs.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
  *   pendingFeedback, heldFeedback, gateHeldByFac, pathHold, beforeGateFailed and repliedStage dropped; else ignored.
- * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = text, repliedStage = stage,
- *   conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else ignored.
+ * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = pendingFeedback, then text,
+ *   repliedStage = stage, conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else ignored.
  * reply(stage,text) with pathHold: if awaiting_gate, stage matches and the stage has onFail -> stage=onFail, ready,
  *   pendingFeedback = pendingFeedback, then text, loops[s]=conflictLoops[s]=0 for stagesBetween(onFail, task.stage),
  *   cycles unchanged, note/pathHold/gateHeldByFac/conflictFix/lastFailure removed, the held stage's active
@@ -188,7 +189,7 @@ export type InboxEffect =
  *   running|paused|blocked|failed -> brainstorm = {}, status kept. Ignored when the mode is on, and on done, cancelled
  *   and split.
  * brainstorm(off): not held -> brainstorm removed. Held, talked and the stage has a session -> brainstorm and noChanges
- *   removed, then as a reply with pendingFeedback and BRAINSTORM_WRAP_UP, effect revise. Held otherwise -> brainstorm
+ *   removed, then as a reply with BRAINSTORM_WRAP_UP, effect revise. Held otherwise -> brainstorm
  *   removed, pendingFeedback kept, and by held.next: gate -> awaiting_gate, advance -> next stage, run -> ready. Ignored
  *   when the mode is off.
  * Ignored events still return {task with updatedAt unchanged, effect none}.

@@ -233,8 +233,7 @@ describe('turning brainstorm mode off', () => {
 
     expect(effect).toEqual({ kind: 'revise' });
     expect(task).toMatchObject({ stage: 'plan', status: 'ready', repliedStage: 'plan' });
-    expect(task.pendingFeedback).toMatch(/^fix the bug\n/);
-    expect(task.pendingFeedback).toContain(BRAINSTORM_WRAP_UP);
+    expect(task.pendingFeedback).toBe(`fix the bug\n\n${BRAINSTORM_WRAP_UP}`);
     expect(task).not.toHaveProperty('noChanges');
     expect(task).not.toHaveProperty('brainstorm');
   });

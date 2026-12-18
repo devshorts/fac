@@ -761,6 +761,14 @@ describe('applyInboxEvent', () => {
       event: { type: 'approve', stage: 'review', at: AT },
       expected: { stage: 'pr', status: 'ready', updatedAt: FIXTURE_NOW },
       effect: NONE,
+      absent: ['note', 'pendingFeedback'],
+    },
+    {
+      name: 'approve keeps a message held at the gate',
+      task: { stage: 'review', status: 'awaiting_gate', note: 'waiting', pendingFeedback: 'use v2' },
+      event: { type: 'approve', stage: 'review', at: AT },
+      expected: { stage: 'pr', status: 'ready', pendingFeedback: 'use v2', updatedAt: FIXTURE_NOW },
+      effect: NONE,
       absent: ['note'],
     },
     {
@@ -796,6 +804,13 @@ describe('applyInboxEvent', () => {
       },
       effect: { kind: 'revise' },
       absent: ['note'],
+    },
+    {
+      name: 'reply joins a message held at the gate',
+      task: { stage: 'synth', status: 'awaiting_gate', pendingFeedback: 'A' },
+      event: { type: 'reply', stage: 'synth', text: 'B', at: AT },
+      expected: { status: 'ready', pendingFeedback: 'A\n\nB' },
+      effect: { kind: 'revise' },
     },
     {
       name: 'reply for another stage is ignored',

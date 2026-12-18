@@ -1,8 +1,8 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
-import type { DriverHarness } from '../testing/driver-harness.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
 
+import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 
@@ -21,6 +21,10 @@ const UNDELIVERED: ScriptedRun = {
 };
 
 const SESSION_GONE: ScriptedRun = { resumeFailure: 'session-missing', turns: [{ text: '' }] };
+
+function inboxLine(text: string): string {
+  return JSON.stringify({ type: 'message', text, at: '2026-01-01T00:00:00.000Z' });
+}
 
 function gateHarness(): DriverHarness {
   const h = GateFixture.harness();
@@ -66,7 +70,39 @@ describe('a message at a gate', () => {
     expect(h.runner.runs.map(run => run.request.firstMessage).slice(1)).toEqual([QUESTION, QUESTION]);
   });
 
-  it('is held when the session is gone, and a reply replaces it', async () => {
+  it('sent during a gated command stage reaches the next agent after the approval', async () => {
+    const h = DriverHarness.create({
+      workflow: {
+        stages: [
+          {
+            name: 'lint',
+            description: 'Lint',
+            run: `echo '${inboxLine(QUESTION)}' >> "$FAC_TASK_DIR/inbox.jsonl"`,
+            gate: 'human',
+          },
+          { name: 'build', description: 'Build', persona: 'builder' },
+        ],
+      },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+    });
+
+    onTestFinished(() => h.dispose());
+    const task = h.newTask();
+
+    const gated = await h.drive(task.id);
+
+    expect(gated).toMatchObject({ status: 'awaiting_gate', stage: 'lint', pendingFeedback: QUESTION });
+
+    h.runner.enqueue({ turns: [{ text: 'Done.' }] });
+    h.app.approve(task.id, 'cli');
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.pendingFeedback).toBeUndefined();
+    expect(h.runner.runs[0]?.request.firstMessage).toContain(QUESTION);
+  });
+
+  it('is held when the session is gone, and a reply joins it', async () => {
     const h = gateHarness();
     const gated = await GateFixture.awaitingTask(h, {});
 
@@ -85,7 +121,6 @@ describe('a message at a gate', () => {
     await h.drive(gated.id);
 
     const revision = h.runner.runs[2]?.request.firstMessage;
-    expect(revision).toContain('Use the first store.');
-    expect(revision).not.toContain(QUESTION);
+    expect(revision).toContain(`${QUESTION}\n\nUse the first store.`);
   });
 });

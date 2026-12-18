@@ -266,7 +266,93 @@ describe('buildStageTimeline agents', () => {
     ]);
 
     expect(stageOf(tasting, 'cook').agents).toEqual([]);
-    expect(plating.stages.flatMap(({ agents }) => agents)).toEqual([]);
+
+    expect(plating.stages.flatMap(({ agents }) => agents)).toEqual([
+      { persona: 'salt', wallMs: 10_000, state: 'passed' },
+      { persona: 'heat', wallMs: 20_000, state: 'failed' },
+      { persona: 'sour', wallMs: undefined, state: 'waiting' },
+    ]);
+  });
+
+  it('keeps the rows of a done stage', () => {
+    const runs = [
+      COOKED,
+      tasted('salt', [60, 70]),
+      tasted('heat', [70, 90], { verdict: 'fail' }),
+      tasted('sour', [90, 95], { exitCode: null }),
+    ];
+
+    const taste = stageOf(timelineOf({ stage: 'plate', runs, now: 100 }), 'taste');
+
+    expect(taste.agents).toEqual([
+      { persona: 'salt', wallMs: 10_000, state: 'passed' },
+      { persona: 'heat', wallMs: 20_000, state: 'failed' },
+      { persona: 'sour', wallMs: 5000, state: 'stopped' },
+    ]);
+
+    expect(taste.wallMs).toBe(35_000);
+    expect(taste.runs.map(({ persona }) => persona)).toEqual(['salt', 'heat', 'sour']);
+  });
+
+  it('has no rows for a done stage with one persona', () => {
+    const plating = timelineOf({ stage: 'plate', runs: [COOKED, tasted('salt', [60, 70])], now: 100 });
+
+    const saltOnly = timelineOf({
+      stage: 'plate',
+      workflow: { entries: { heat: { sizes: ['large'] }, sour: { sizes: ['large'] } } },
+      size: { value: 'small', source: 'given' },
+      runs: [COOKED, tasted('salt', [60, 70])],
+      now: 100,
+    });
+
+    expect(stageOf(plating, 'cook').agents).toEqual([]);
+    expect(stageOf(saltOnly, 'taste').agents).toEqual([]);
+  });
+
+  it('keeps the rows of a stage sent back to before it', () => {
+    const firstRound = [
+      COOKED,
+      tasted('salt', [60, 70]),
+      tasted('heat', [70, 90], { verdict: 'fail' }),
+      run({ stage: 'cook', persona: 'chef', from: 90, to: 100 }),
+    ];
+
+    const secondRound = [...firstRound, tasted('salt', [100, 115], { round: 2, sessionId: 'salt-2' })];
+
+    const sentBack = stageOf(timelineOf({ stage: 'cook', runs: firstRound, now: 100 }), 'taste');
+    const tastedAgain = stageOf(timelineOf({ stage: 'plate', runs: secondRound, now: 120 }), 'taste');
+
+    expect(sentBack.state).toBe('future');
+
+    expect(sentBack.agents).toEqual([
+      { persona: 'salt', wallMs: 10_000, state: 'passed' },
+      { persona: 'heat', wallMs: 20_000, state: 'failed' },
+      { persona: 'sour', wallMs: undefined, state: 'waiting' },
+    ]);
+
+    expect(tastedAgain.agents).toEqual([
+      { persona: 'salt', wallMs: 25_000, state: 'passed' },
+      { persona: 'heat', wallMs: 20_000, state: 'waiting' },
+      { persona: 'sour', wallMs: undefined, state: 'waiting' },
+    ]);
+  });
+
+  it('has no rows for a future stage that never ran', () => {
+    const timeline = timelineOf({ stage: 'cook', runs: [] });
+
+    expect(stageOf(timeline, 'taste').agents).toEqual([]);
+  });
+
+  it('leaves out a persona the size excludes on a done stage', () => {
+    const timeline = timelineOf({
+      stage: 'plate',
+      workflow: { entries: { sour: { sizes: ['large'] } } },
+      size: { value: 'small', source: 'given' },
+      runs: [COOKED, tasted('salt', [60, 70]), tasted('heat', [70, 90])],
+      now: 100,
+    });
+
+    expect(stageOf(timeline, 'taste').agents.map(({ persona }) => persona)).toEqual(['salt', 'heat']);
   });
 
   it('lists personas that have not started', () => {

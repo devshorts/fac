@@ -183,6 +183,38 @@ describe('StageBarsView agent rows', () => {
     expect(currentRows).toEqual({ first: 1, last: 7 });
   });
 
+  it('draws agent rows under a done stage', () => {
+    const agents: StageAgentTiming[] = [
+      { persona: 'salt', wallMs: 60_000, state: 'passed' },
+      { persona: 'heat', wallMs: 30_000, state: 'failed' },
+    ];
+
+    const { text } = draw(
+      [stage('taste', [runFor(60), runFor(30)], { agents }), stage('plate', [runFor(10)], { state: 'current' })],
+      { columns: 48 }
+    );
+
+    expect(text[1]).toMatch(/^ {4}salt {3}1m00s .*passed$/);
+    expect(text[2]).toMatch(/^ {4}heat {5}30s .*failed$/);
+    expect(text[3]).toMatch(/^> plate/);
+  });
+
+  it('keeps the current rows on the current stage when an earlier stage has agent rows', () => {
+    const agents: StageAgentTiming[] = [
+      { persona: 'salt', wallMs: 60_000, state: 'passed' },
+      { persona: 'heat', wallMs: 30_000, state: 'running' },
+    ];
+
+    const { text, currentRows } = draw([
+      stage('cook', [runFor(60)]),
+      stage('taste', [runFor(60), runFor(30)], { agents: AGENTS.slice(0, 2) }),
+      stage('plate', [runFor(60), runFor(30, { state: 'running' })], { state: 'current', agents }),
+    ]);
+
+    expect(currentRows).toEqual({ first: 4, last: 7 });
+    expect(text[4]).toMatch(/^> plate/);
+  });
+
   it('gives each state a colour', () => {
     const { lines } = draw(STAGES, { columns: 48 });
 

@@ -47,7 +47,7 @@ export interface StageTiming {
   /** From taskStats: the distinct models its runs used, in first-run order. */
   readonly models: readonly string[];
   readonly runs: readonly StageRunTiming[];
-  /** The personas of the current stage in list order, when it has at least two; else []. */
+  /** The personas in list order, when the stage has at least two and is current or has a run; else []. */
   readonly agents: readonly StageAgentTiming[];
 }
 
@@ -151,7 +151,7 @@ function stageTiming(progress: { name: string; state: StageState }, context: Tim
     usage: stats?.usage ?? {},
     models: stats?.models ?? [],
     runs: runTimings(runs, context),
-    agents: state === 'current' && stage !== undefined ? stageAgents(stage, context) : [],
+    agents: stage !== undefined && (state === 'current' || runs.length > 0) ? stageAgents(stage, context) : [],
   };
 }
 

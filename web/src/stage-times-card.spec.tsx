@@ -177,6 +177,35 @@ describe('StageTimesCard rows', () => {
     expect(card.row('plate').firstElementChild?.className).toBe('stage-name stage-future');
   });
 
+  it('lists the agents of a done stage', () => {
+    const card = TimesCard.render(
+      {
+        status: 'running',
+        stage: 'plate',
+        runs: [
+          run({ stage: 'cook', persona: 'chef', from: 0, to: 60 }),
+          tasted('salt', [60, 70]),
+          tasted('heat', [70, 90], { verdict: 'fail' }),
+        ],
+      },
+      100
+    );
+
+    expect(card.rows().map(row => row.firstElementChild?.textContent)).toEqual([
+      'Stage',
+      'cook',
+      'taste',
+      'salt',
+      'heat',
+      'sour',
+      'plate',
+      'serve',
+    ]);
+
+    expect(card.cells('heat')).toEqual(['heat', '20s', '', '', 'failed']);
+    expect(card.cells('sour').at(-1)).toBe('waiting');
+  });
+
   it('marks the cost of a stage still running', () => {
     const card = TimesCard.render(
       {

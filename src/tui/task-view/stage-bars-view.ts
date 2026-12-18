@@ -66,7 +66,10 @@ interface BarColumns {
   readonly longestMs: number;
 }
 
-/** One bar per stage, all on the scale of the longest stage; under the current one its runs, tokens and agents. */
+/**
+ * One bar per stage, all on the scale of the longest stage; under the current one its runs and tokens, and under each
+ * parallel stage its agents.
+ */
 export class StageBarsView implements StageTimelineView {
   draw(timeline: StageTimeline, size: { readonly columns: number; readonly rows: number }): StageTimelineDrawing {
     const rows = timeline.stages.flatMap(stage => [stageRow(stage), ...stage.agents.map(agentRow)]);
@@ -100,8 +103,14 @@ function currentRows(stages: readonly StageTiming[]): StageTimelineDrawing['curr
     return undefined;
   }
 
-  // Only the current stage has rows under its own.
-  return { first: index, last: index + detailRows(current).length + current.agents.length };
+  const first = stages.slice(0, index).reduce((sum, stage) => sum + stageLineCount(stage), 0);
+
+  return { first, last: first + stageLineCount(current) - 1 };
+}
+
+/** Lines one stage takes: its row, its detail row and its agent rows. */
+function stageLineCount(stage: StageTiming): number {
+  return 1 + detailRows(stage).length + stage.agents.length;
 }
 
 /** The run count and tokens of the current stage, once it has a run. */

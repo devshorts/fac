@@ -915,6 +915,7 @@ export function App({
       setMode({ kind: 'browse' });
     },
     toggleTaskGraph: taskList.toggleMode,
+    cycleTaskSort: taskList.cycleSort,
     toggleFold: taskList.toggleFold,
     toggleAllFolds: taskList.toggleAllFolds,
     toggleFolder: path => {
@@ -1563,6 +1564,7 @@ export function App({
         content={content}
         selected={selected}
         showAll={showAll}
+        sort={taskList.sort}
         search={search}
         waitingFor={waitingFor}
         detailLines={pane?.lines ?? []}

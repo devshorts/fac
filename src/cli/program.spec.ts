@@ -122,6 +122,18 @@ describe('fac help', () => {
     expect(examplesBlock(help)).toContain('fac resume T-003 --from build');
   });
 
+  it('fac status help documents --sort', () => {
+    const status = commands.find(command => command.name() === 'status');
+    if (status === undefined) {
+      throw new Error('status is not registered');
+    }
+
+    const help = helpOf(status);
+
+    expect(help).toContain('--sort <key>');
+    expect(examplesBlock(help)).toContain('fac status --sort status');
+  });
+
   it('prints rename help with examples', async () => {
     let text = '';
     const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });

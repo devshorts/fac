@@ -84,6 +84,7 @@ class RecordingControls implements TuiControls {
   splitResets = 0;
   statusClears = 0;
   taskGraphToggles = 0;
+  taskSortCycles = 0;
 
   readonly advanceFile = (): void => undefined;
 
@@ -126,6 +127,10 @@ class RecordingControls implements TuiControls {
 
   cycleDecisionsFilter(delta: -1 | 1): void {
     this.decisionsFilterSteps.push(delta);
+  }
+
+  cycleTaskSort(): void {
+    this.taskSortCycles += 1;
   }
 
   disarmCancel(): void {

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { TaskView } from '../../engine/engine-contracts.js';
 
 import { dashboardRows } from '../../views/task-order.js';
+import { nextTaskListSort, type TaskListSort } from '../../views/task-sort.js';
 import { toggled } from '../toggled.js';
 import { filterRows } from './task-filter.js';
 import { flatListContent, graphListContent, type TaskListContent, type TaskListMode } from './task-list-content.js';
@@ -22,6 +23,9 @@ export interface TaskListControl extends FoldControl {
   /** The content another search text would give. */
   readonly contentFor: (search: string) => TaskListContent;
   readonly toggleMode: () => void;
+  /** The order of the flat list; the graph keeps its dependency order. */
+  readonly sort: TaskListSort;
+  readonly cycleSort: () => void;
 }
 
 /** Tasks whose parts carry on, so a part says where it came from. */
@@ -39,6 +43,7 @@ export function useTaskList(
   const { showAll, search } = filter;
   const [mode, setMode] = useState<TaskListMode>('flat');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [sort, setSort] = useState<TaskListSort>('default');
 
   const graphContent = useMemo(
     () => (mode === 'graph' ? graphListContent(dashboardRows(views, true), doneTaskIds(views), collapsed) : undefined),
@@ -49,14 +54,18 @@ export function useTaskList(
     (text: string) =>
       graphContent !== undefined && text === ''
         ? graphContent
-        : flatListContent(filterRows(dashboardRows(views, showAll), text)),
-    [graphContent, views, showAll]
+        : flatListContent(filterRows(dashboardRows(views, showAll, sort), text)),
+    [graphContent, views, showAll, sort]
   );
 
   const content = useMemo(() => contentFor(search), [contentFor, search]);
 
   const toggleMode = useCallback(() => {
     setMode(current => (current === 'flat' ? 'graph' : 'flat'));
+  }, []);
+
+  const cycleSort = useCallback(() => {
+    setSort(nextTaskListSort);
   }, []);
 
   const toggleFold = (taskId: string) => {
@@ -77,5 +86,5 @@ export function useTaskList(
     }
   };
 
-  return { mode, content, contentFor, toggleMode, toggleFold, toggleAllFolds, reveal };
+  return { mode, content, contentFor, toggleMode, sort, cycleSort, toggleFold, toggleAllFolds, reveal };
 }

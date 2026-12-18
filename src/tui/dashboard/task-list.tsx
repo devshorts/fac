@@ -1,4 +1,5 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
+import type { TaskListSort } from '../../views/task-sort.js';
 import type { FlatListContent, GraphListContent, TaskListContent } from './task-list-content.js';
 
 import { linkedTasks } from '../../graph/linked-tasks.js';
@@ -16,6 +17,7 @@ export interface TaskListProps {
   readonly content: TaskListContent;
   readonly selectedId: string | undefined;
   readonly showAll: boolean;
+  readonly sort: TaskListSort;
   /** The text the list is filtered by; empty when it is not. */
   readonly search: string;
   /** Waiting text of a row with no question count; undefined leaves the column blank. */
@@ -87,12 +89,13 @@ function listLines(props: TaskListProps): StyledLine[] {
   return flatLines({ ...props, content }, taskListWindow(content.entries, selected, layout.listRows));
 }
 
-function listTitle({ content, showAll, search }: TaskListProps): string {
+function listTitle({ content, showAll, sort, search }: TaskListProps): string {
   if (content.mode === 'graph') {
     return 'Tasks (graph)';
   }
+  const sortText = sort === 'default' ? '' : ` by ${sort}`;
 
-  return `Tasks${showAll ? ' (all)' : ''}${search.length === 0 ? '' : ` matching "${search}"`}`;
+  return `Tasks${sortText}${showAll ? ' (all)' : ''}${search.length === 0 ? '' : ` matching "${search}"`}`;
 }
 
 function noTasksText(what: 'open tasks' | 'tasks', newTaskKey: string | undefined): string {

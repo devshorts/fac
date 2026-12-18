@@ -33,6 +33,8 @@ export interface ChangeTreeControls {
 export interface TaskGraphControls {
   /** Switches the task list between the flat list and the dependency graph. */
   toggleTaskGraph(): void;
+  /** Moves the flat list to the next sort: default, id, status, title. */
+  cycleTaskSort(): void;
   /** Graph: hides the tasks under this one, or shows them again. */
   toggleFold(taskId: string): void;
   /** Graph: expands everything while a task is hidden, else collapses everything. */
@@ -336,6 +338,14 @@ function toggleTaskGraph(deps: KeyActionDeps): void {
   deps.controls.notify(`${next} once the search is cleared${clearSearchHint(deps)}.`);
 }
 
+/** The graph keeps its own order, so the status row says where the new sort shows. */
+function cycleTaskSort(deps: KeyActionDeps): void {
+  deps.controls.cycleTaskSort();
+  if (deps.taskGraphShown && !deps.searching) {
+    deps.controls.notify('The graph keeps its dependency order; the sort applies to the flat list.');
+  }
+}
+
 /** Why the fold keys do nothing while the list is flat; undefined while the graph is on screen. */
 function foldBlocked(deps: KeyActionDeps): string | undefined {
   if (!deps.taskGraphShown) {
@@ -566,6 +576,7 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'show-log': false,
   'toggle-mouse': false,
   'toggle-task-graph': false,
+  'cycle-sort': false,
   'toggle-fold': false,
   'toggle-folder': false,
   'toggle-all-folds': false,
@@ -712,6 +723,9 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     },
     'toggle-task-graph': () => {
       toggleTaskGraph(deps);
+    },
+    'cycle-sort': () => {
+      cycleTaskSort(deps);
     },
     'toggle-fold': () => {
       toggleFold(deps);

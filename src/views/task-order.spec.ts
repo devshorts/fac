@@ -60,6 +60,31 @@ describe('dashboardRows', () => {
   });
 });
 
+describe('dashboardRows with a sort', () => {
+  it('reorders active and done rows by title and keeps queue order', () => {
+    const titles = ['kilo', 'zulu', 'Echo', 'alpha', 'Bravo', 'Delta', 'Charlie', 'Alpha', 'india', 'Hotel', 'golf'];
+    const views = VIEWS.map((view, index) => ({ ...view, task: { ...view.task, title: titles[index] ?? '' } }));
+
+    expect(summary(dashboardRows(views, true, 'title'))).toEqual([
+      'active T-004',
+      'active T-003',
+      'active T-009',
+      'active T-001',
+      'queued T-006 1 waiting waits for T-003',
+      'queued T-007 2 held held by skill: waits for T-011',
+      'queued T-005 3 queued',
+      'queued T-008 4 held waits for T-001; held by cli',
+      'done T-011',
+      'done T-010',
+      'done T-002',
+    ]);
+  });
+
+  it('keeps the default order without a sort', () => {
+    expect(dashboardRows(VIEWS, true, 'default')).toEqual(dashboardRows(VIEWS, true));
+  });
+});
+
 describe('dashboardRows with a held task', () => {
   it('lists it with the tasks that wait on the person, before running ones', () => {
     const held = taskView('T-020', { status: 'brainstorming', runs: [RUN] });

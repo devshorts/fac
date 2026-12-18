@@ -33,6 +33,7 @@ function listRows(views: readonly TaskView[], size: TerminalSize): { rows: strin
           content={flatListContent(dashboardRows(views, false))}
           selectedId={views[0]?.task.id}
           showAll={false}
+          sort="default"
           search=""
           waitingFor={view => (view.needsYou ? 'approve plan' : undefined)}
           layout={layout}

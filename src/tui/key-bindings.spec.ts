@@ -164,6 +164,16 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     });
   });
 
+  it('cycles the task list sort with O from the list only', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('O', inkKey({ shift: true }), 'dashboard')).toBe('cycle-sort');
+    expect(DEFAULT_KEY_BINDINGS.resolve('O', inkKey({ shift: true }), 'tabs')).toBeUndefined();
+
+    expect(DEFAULT_KEY_BINDINGS.helpRows('views')).toContainEqual({
+      key: 'O',
+      description: 'Sort the list: default, id, status, title',
+    });
+  });
+
   it('folds the graph with space and z from the list only', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve(' ', inkKey(), 'dashboard')).toBe('toggle-fold');
     expect(DEFAULT_KEY_BINDINGS.resolve('z', inkKey(), 'dashboard')).toBe('toggle-all-folds');

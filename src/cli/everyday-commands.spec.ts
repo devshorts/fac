@@ -383,6 +383,59 @@ describe('fac status session', () => {
   });
 });
 
+describe('fac status --sort', () => {
+  async function threeTasks(): Promise<EverydayCli> {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'zeta');
+    await cli.run('new', '--no-start', 'Alpha');
+    await cli.run('new', '--no-start', 'mid');
+
+    return cli;
+  }
+
+  async function idsOf(cli: EverydayCli, ...args: string[]): Promise<string[]> {
+    const lines = (await cli.run('status', ...args)).split('\n').slice(1);
+
+    return lines.map(line => line.split(/\s+/)[0] ?? '');
+  }
+
+  it('lists tasks by task number with id, as with no sort', async () => {
+    const cli = await threeTasks();
+
+    expect(await idsOf(cli, '--sort', 'id')).toEqual(['T-001', 'T-002', 'T-003']);
+    expect(await cli.run('status', '--sort', 'id')).toEqual(await cli.run('status'));
+  });
+
+  it('lists tasks by title, ignoring case', async () => {
+    const cli = await threeTasks();
+
+    expect(await idsOf(cli, '--sort', 'title')).toEqual(['T-002', 'T-003', 'T-001']);
+  });
+
+  it('lists tasks in status order, ties by id', async () => {
+    const cli = await threeTasks();
+    cli.h.store.save({ ...cli.h.task('T-001'), status: 'failed' });
+
+    expect(await idsOf(cli, '--sort', 'status')).toEqual(['T-002', 'T-003', 'T-001']);
+  });
+
+  it('prints --json in the same order as the table', async () => {
+    const cli = await threeTasks();
+
+    const views = JSON.parse(await cli.run('status', '--sort', 'title', '--json')) as TaskView[];
+
+    expect(views.map(view => view.task.id)).toEqual(await idsOf(cli, '--sort', 'title'));
+  });
+
+  it('rejects an unknown key and names the valid ones', async () => {
+    const cli = await threeTasks();
+
+    await expect(cli.run('status', '--sort', 'bogus')).rejects.toThrow(
+      '--sort must be id, status or title, not "bogus"'
+    );
+  });
+});
+
 describe('fac status dependencies', () => {
   it('lists what the task waits for and which open tasks wait for it, after the gate', async () => {
     const cli = new EverydayCli();

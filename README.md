@@ -672,6 +672,11 @@ they ask, such as `2 questions`, or what they wait for, such as `approve plan`. 
 waits for other tasks names them after its title, such as `(waits for T-001)`, whether it is queued or has started. In a
 narrow list, the size column hides while a question count shows.
 
+Press `O` to sort the active and done tasks by id, status or title, and again to return to the default order; the queue
+keeps its start order, and the list title names the sort. `fac status --sort id|status|title` sorts its table and
+`--json` output the same way. Status order follows the task lifecycle: ready, running, awaiting_gate, awaiting_tasks,
+brainstorming, paused, blocked, failed, done, cancelled, split.
+
 Press `v` to show the list as a tree. The tasks that wait for a task sit indented beneath it, and a task that waits for
 nothing starts at the left edge. A task that waits for several sits under the first and names the others after its
 title, such as `(also waits for T-040)`. The mark of a row shows its state: `●` running, `◐` waiting at a gate, for

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Box } from 'ink';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
+import type { TaskListSort } from '../../views/task-sort.js';
 import type { ScrollWindow } from '../text/scroll-window.js';
 import type { StyledLine } from '../text/styled-text.js';
 import type { DashboardLayout } from './dashboard-layout.js';
@@ -17,6 +18,7 @@ export interface DashboardProps {
   readonly content: TaskListContent;
   readonly selected: TaskView | undefined;
   readonly showAll: boolean;
+  readonly sort: TaskListSort;
   /** The text the list is filtered by; empty when it is not. */
   readonly search: string;
   readonly waitingFor: (view: TaskView) => string | undefined;
@@ -39,7 +41,7 @@ export function Dashboard(props: DashboardProps) {
   const { content, selected, showAll, search, waitingFor, detailLines, detailWindow, detailTalk, detailFocused } =
     props;
 
-  const { layout, dividerActive, webUrl } = props;
+  const { sort, layout, dividerActive, webUrl } = props;
 
   const list = (
     <TaskList
@@ -47,6 +49,7 @@ export function Dashboard(props: DashboardProps) {
       content={content}
       selectedId={selected?.task.id}
       showAll={showAll}
+      sort={sort}
       search={search}
       waitingFor={waitingFor}
       layout={layout}

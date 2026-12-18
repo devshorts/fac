@@ -4,6 +4,7 @@ import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue
 import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { brainstormSuffix } from './brainstorm-text.js';
 import { queueMarkers, statusLabel, waitReasonLabel } from './task-labels.js';
+import { compareTaskIds, taskComparator, type TaskListSort } from './task-sort.js';
 
 /** done holds done, cancelled and split tasks. */
 export type DashboardGroup = 'active' | 'done' | 'queued';
@@ -40,11 +41,15 @@ function activeRank(view: TaskView): number {
 }
 
 function byId(a: TaskView, b: TaskView): number {
-  return a.task.id < b.task.id ? -1 : 1;
+  return compareTaskIds(a.task.id, b.task.id);
 }
 
-function activeRows(views: readonly TaskView[]): DashboardRow[] {
-  return views.toSorted((a, b) => activeRank(a) - activeRank(b) || byId(a, b)).map(activeRow);
+function byActiveRank(a: TaskView, b: TaskView): number {
+  return activeRank(a) - activeRank(b) || byId(a, b);
+}
+
+function activeRows(views: readonly TaskView[], sort: TaskListSort): DashboardRow[] {
+  return views.toSorted(sort === 'default' ? byActiveRank : taskComparator(sort)).map(activeRow);
 }
 
 function activeRow(view: TaskView): DashboardRow {
@@ -83,15 +88,20 @@ export function findQueued(queue: readonly QueuedTaskView[], taskId: string): Qu
 /**
  * The dashboard list: active tasks (needs-you, then running, then the rest, each by id), then queued tasks in
  * queue order numbered 1..n, then done, cancelled and split tasks by id when showDone. Every view lands in exactly one group.
+ * A sort other than 'default' reorders the active and done groups; queued tasks keep queue order.
  */
-export function dashboardRows(views: readonly TaskView[], showDone: boolean): DashboardRow[] {
+export function dashboardRows(
+  views: readonly TaskView[],
+  showDone: boolean,
+  sort: TaskListSort = 'default'
+): DashboardRow[] {
   const inGroup = (group: DashboardGroup) => views.filter(view => groupOf(view) === group);
 
   const done: DashboardRow[] = showDone
     ? inGroup('done')
-        .toSorted(byId)
+        .toSorted(sort === 'default' ? byId : taskComparator(sort))
         .map(view => ({ view, group: 'done' }))
     : [];
 
-  return [...activeRows(inGroup('active')), ...queuedRows(views), ...done];
+  return [...activeRows(inGroup('active'), sort), ...queuedRows(views), ...done];
 }

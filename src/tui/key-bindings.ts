@@ -23,6 +23,7 @@ export type CoreAction =
   | 'confirm-no'
   | 'confirm-yes'
   | 'copy'
+  | 'cycle-sort'
   | 'decisions'
   | 'decisions-close'
   | 'decisions-down'
@@ -905,6 +906,13 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: DASHBOARD,
     keys: ['v'],
     description: 'Show the tasks as a dependency graph, or as a flat list again',
+    helpSection: 'views',
+  },
+  {
+    action: 'cycle-sort',
+    scopes: DASHBOARD,
+    keys: ['O'],
+    description: 'Sort the list: default, id, status, title',
     helpSection: 'views',
   },
   {

@@ -57,6 +57,14 @@ function overlayText(keys: KeyBindingSet): string[] {
 }
 
 describe('helpLines', () => {
+  it('lists the sort key', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+
+    expect(text.some(line => line.startsWith('O') && line.includes('Sort the list: default, id, status, title'))).toBe(
+      true
+    );
+  });
+
   it('lists the divider keys', () => {
     const text = helpLines(100, DEFAULT_KEY_BINDINGS).map(lineText);
 

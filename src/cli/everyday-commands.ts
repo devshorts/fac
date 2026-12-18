@@ -6,6 +6,7 @@ import type { CommandSpec } from './command-spec.js';
 import { FactoryError } from '../engine/errors.js';
 import { dependencyLinks, type DependencyLinks } from '../queue/task-queue.js';
 import { latestRuns } from '../tasks/latest-round.js';
+import { TaskStatusSchema } from '../tasks/task-state.js';
 import { baseBranchFailureLabel } from '../views/base-branch-label.js';
 import {
   awaitedIds,
@@ -21,6 +22,7 @@ import {
   waitReasonLabel,
   workingPersonas,
 } from '../views/task-labels.js';
+import { isTaskSortKey, TASK_SORT_KEYS, taskComparator, type TaskSortKey } from '../views/task-sort.js';
 import { runWebSession } from '../web/web-session.js';
 import { newCommand } from './new-task-command.js';
 import { onboardCommand, startOnboardingFromCli } from './onboard-command.js';
@@ -81,17 +83,25 @@ function statusCommand(context: CliContext): CommandSpec {
     description: 'Show tasks: id, size, stage, status, gate and title (one task in detail when an id is given)',
     group: 'Everyday',
     arguments: [{ syntax: '[id]', description: 'Task id, e.g. T-001; omit for all tasks' }],
-    options: [{ flags: '--json', description: 'Print TaskView JSON (always an array) for scripts and the skill' }],
+    options: [
+      { flags: '--json', description: 'Print TaskView JSON (always an array) for scripts and the skill' },
+      {
+        flags: '--sort <key>',
+        description: `Order the list by id, status or title; default id. Status order: ${TaskStatusSchema.options.join(', ')}`,
+      },
+    ],
     examples: [
       { run: 'fac status', explain: 'Table of every task, and a warning when the base branch fails its checks' },
       { run: 'fac status T-001', explain: 'Details for one task' },
       { run: 'fac status --json', explain: 'Machine-readable list of all tasks' },
+      { run: 'fac status --sort status', explain: 'Every task grouped by status, each group by id' },
     ],
     action: async invocation => {
+      const sort = parseSortKey(invocation.optionText('sort'));
       const app = await context.openApp();
       const id = invocation.optionalText(0);
       const json = invocation.flag('json');
-      context.io.out(renderStatus(app, { id, json }));
+      context.io.out(renderStatus(app, { id, json, sort }));
 
       if (id === undefined && !json) {
         await printBaseBranchFailure(context, app);
@@ -110,13 +120,32 @@ async function printBaseBranchFailure(context: CliContext, app: FactoryAppApi): 
   context.io.out(`\n${lead} ${detail}\n${runUrl}`);
 }
 
-function renderStatus(app: FactoryAppApi, request: { id: string | undefined; json: boolean }): string {
-  const { id, json } = request;
+/** The --sort value; undefined when the option is absent. */
+function parseSortKey(raw: string | undefined): TaskSortKey | undefined {
+  if (raw === undefined || isTaskSortKey(raw)) {
+    return raw;
+  }
+  const keys = `${TASK_SORT_KEYS.slice(0, -1).join(', ')} or ${TASK_SORT_KEYS.at(-1) ?? ''}`;
+
+  throw new FactoryError(`--sort must be ${keys}, not "${raw}"`);
+}
+
+function sortedTasks(app: FactoryAppApi, sort: TaskSortKey | undefined): TaskView[] {
+  const views = app.listTasks();
+
+  return sort === undefined ? views : views.toSorted(taskComparator(sort));
+}
+
+function renderStatus(
+  app: FactoryAppApi,
+  request: { id: string | undefined; json: boolean; sort: TaskSortKey | undefined }
+): string {
+  const { id, json, sort } = request;
   if (json) {
-    return JSON.stringify(id === undefined ? app.listTasks() : [app.getTask(id)], null, 2);
+    return JSON.stringify(id === undefined ? sortedTasks(app, sort) : [app.getTask(id)], null, 2);
   }
   if (id === undefined) {
-    return formatStatusTable(app.listTasks());
+    return formatStatusTable(sortedTasks(app, sort));
   }
   const view = app.getTask(id);
   const tasks = app.listTasks().map(listed => listed.task);

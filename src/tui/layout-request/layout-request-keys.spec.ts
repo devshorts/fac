@@ -29,7 +29,7 @@ class LayoutKeysScene {
   ) {}
 
   layout() {
-    return this.ui.store().current().layout;
+    return this.ui.source().current().layout;
   }
 
   async press(action: LayoutRequestAction): Promise<void> {

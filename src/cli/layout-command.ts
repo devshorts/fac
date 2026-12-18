@@ -9,8 +9,10 @@ import { FactoryConfigError } from '../config/loader.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { LayoutAgent } from '../tui/layout/agent/layout-agent.js';
 import { withSavedRatio } from '../tui/layout/dashboard-ratio.js';
+import { openLayoutFiles } from '../tui/layout/layout-files.js';
 import { layoutJsonSchema } from '../tui/layout/layout-json-schema.js';
 import { shownLayout } from '../tui/layout/layout-problem-text.js';
+import { SavedLayoutSource } from '../tui/layout/layout-source.js';
 import { LayoutStore } from '../tui/layout/layout-store.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
 import { shellQuote } from '../views/task-labels.js';
@@ -140,11 +142,11 @@ function schemaCommand(context: CliContext): CommandSpec {
 }
 
 function storeOf(context: CliContext): LayoutStore {
-  return new LayoutStore(context.userConfig);
+  return new LayoutStore(openLayoutFiles(context.userConfig));
 }
 
 function show(context: CliContext): void {
-  const { layout, problem } = storeOf(context).current();
+  const { layout, problem } = new SavedLayoutSource(openLayoutFiles(context.userConfig)).current();
   if (problem !== undefined) {
     context.io.err(problemText(problem));
   }

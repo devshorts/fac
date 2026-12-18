@@ -87,7 +87,7 @@ describe('LayoutAgent.ask', () => {
       summary: 'Moved the list.',
     });
 
-    expect(f.ui.store().current().layout).toEqual(LIST_BELOW);
+    expect(f.ui.source().current().layout).toEqual(LIST_BELOW);
   });
 
   it('gives the agent the request, the tree on screen, the default and the schema', async () => {
@@ -120,7 +120,7 @@ describe('LayoutAgent.ask', () => {
     expect(f.requests[1]?.resumeSessionId).toBe(f.h.runner.runs[0]?.sessionId);
     expect(f.message(1)).toContain('dashboard.ratio: ');
     expect(f.message(1)).toContain('dashboard.children.1.widget: ');
-    expect(f.ui.store().current().layout).toEqual(LIST_BELOW);
+    expect(f.ui.source().current().layout).toEqual(LIST_BELOW);
   });
 
   it('gives up after 3 tries and writes nothing', async () => {
@@ -147,7 +147,7 @@ describe('LayoutAgent.ask', () => {
     expect(f.message(1)).toContain('Put the list below');
     expect(f.message(1)).toContain('Moved the list below the detail.');
     expect(f.requests[1]?.resumeSessionId).toBeUndefined();
-    expect(f.ui.store().current().layout).toEqual(SIDE_BY_SIDE);
+    expect(f.ui.source().current().layout).toEqual(SIDE_BY_SIDE);
   });
 
   it('changes nothing when the agent declines, and tells the next one', async () => {
@@ -185,7 +185,7 @@ describe('LayoutAgent.ask', () => {
 
     expect(await f.ask('Keep it like this', change(DEFAULT_LAYOUT))).toMatchObject({ kind: 'changed' });
 
-    expect(f.ui.store().current()).toEqual({ layout: DEFAULT_LAYOUT });
+    expect(f.ui.source().current()).toEqual({ layout: DEFAULT_LAYOUT });
   });
 
   it('starts no agent for a blank request or without its persona', async () => {
@@ -230,6 +230,6 @@ describe('LayoutAgent.stop', () => {
 
     await expect(f.stop()).resolves.toBeUndefined();
 
-    expect(f.ui.store().current().layout).toEqual(LIST_BELOW);
+    expect(f.ui.source().current().layout).toEqual(LIST_BELOW);
   });
 });

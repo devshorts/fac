@@ -29,7 +29,7 @@ describe('LayoutStore.apply', () => {
 
     expect(ui.store().apply(ROW)).toEqual({ ok: true, changed: true });
 
-    expect(ui.store().current()).toEqual({ layout: ROW });
+    expect(ui.source().current()).toEqual({ layout: ROW });
     expect(ui.readUi()).toEqual({ theme: 'mine', layout: ROW });
   });
 
@@ -108,7 +108,7 @@ describe('LayoutStore.undo', () => {
 
     for (const earlier of [SWAPPED, ROW, DEFAULT_LAYOUT]) {
       expect(ui.store().undo()).toBe('restored');
-      expect(ui.store().current()).toEqual({ layout: earlier });
+      expect(ui.source().current()).toEqual({ layout: earlier });
     }
 
     expect(ui.store().undo()).toBe('nothing-to-undo');
@@ -122,11 +122,11 @@ describe('LayoutStore.undo', () => {
 
     ui.store().undo();
 
-    expect(ui.store().current().layout).toEqual(ROW);
+    expect(ui.source().current().layout).toEqual(ROW);
     expect(ui.preferences().load()).toEqual({ dashboardSplit: 0.4 });
 
     ui.store().undo();
-    expect(ui.store().current().layout).toEqual(DEFAULT_LAYOUT);
+    expect(ui.source().current().layout).toEqual(DEFAULT_LAYOUT);
     expect(ui.store().undo()).toBe('nothing-to-undo');
   });
 
@@ -137,7 +137,7 @@ describe('LayoutStore.undo', () => {
 
     expect(ui.store().undo()).toBe('restored');
 
-    expect(ui.store().current()).toEqual({ layout: ROW });
+    expect(ui.source().current()).toEqual({ layout: ROW });
   });
 
   it.each([
@@ -149,11 +149,11 @@ describe('LayoutStore.undo', () => {
     ui.store().apply(newest);
     ui.writeUi('layout: {dashboard: 1}\n');
     repair(ui);
-    expect(ui.store().current()).toEqual({ layout: newest });
+    expect(ui.source().current()).toEqual({ layout: newest });
 
     expect(ui.store().undo()).toBe('restored');
 
-    expect(ui.store().current()).toEqual({ layout: SWAPPED });
+    expect(ui.source().current()).toEqual({ layout: SWAPPED });
   });
 
   it('keeps a valid hand edit as a step', () => {
@@ -164,7 +164,7 @@ describe('LayoutStore.undo', () => {
 
     ui.store().undo();
 
-    expect(ui.store().current().layout).toEqual(CHAT_ONLY);
+    expect(ui.source().current().layout).toEqual(CHAT_ONLY);
   });
 });
 
@@ -185,6 +185,6 @@ describe('LayoutStore.reset', () => {
 
     expect(ui.store().reset()).toEqual({ changed: true });
 
-    expect(ui.store().current()).toEqual({ layout: DEFAULT_LAYOUT });
+    expect(ui.source().current()).toEqual({ layout: DEFAULT_LAYOUT });
   });
 });

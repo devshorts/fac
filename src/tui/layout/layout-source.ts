@@ -1,11 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import type { UiFile, UiFileContent } from '../ui-file.js';
-import type { LayoutHistoryFile } from './layout-history-file.js';
 import type { UiLayout } from './layout-schema.js';
+import type { LayoutIssue, LayoutResult } from './layout-validation.js';
 
 import { DEFAULT_LAYOUT } from './default-layout.js';
-import { type LayoutIssue, type LayoutResult, validateLayout } from './layout-validation.js';
+import { type LayoutFiles, readSavedLayout } from './layout-files.js';
 
 /** Why the saved layout is not the one shown. */
 export interface LayoutProblem {
@@ -23,14 +22,6 @@ export interface LoadedLayout {
 export interface LayoutSource {
   /** The same object until the saved layout or the history changes, then a new object with a new `layout`. Never throws. */
   current(): LoadedLayout;
-}
-
-/** The files a layout is loaded from. */
-export interface LayoutFiles {
-  readonly history: LayoutHistoryFile;
-  readonly ui: UiFile;
-  /** Absolute path of `ui`. */
-  readonly uiPath: string;
 }
 
 /** What a layout was loaded from, to tell whether it changed. */
@@ -57,12 +48,12 @@ export class SavedLayoutSource implements LayoutSource {
   constructor(private readonly files: LayoutFiles) {}
 
   current(): LoadedLayout {
-    const content = this.files.ui.read();
+    const { content, result } = readSavedLayout(this.files.ui);
     // Without the ratios, so that a divider drag does not count as a new layout.
     const saved = content.ok ? { layout: content.values.layout } : content;
     const from = { saved, history: this.files.history.text() };
     if (this.loaded === undefined || !isDeepStrictEqual(from, this.loaded.from)) {
-      this.loaded = { from, result: this.load(content) };
+      this.loaded = { from, result: this.load(result) };
     }
 
     return this.loaded.result;
@@ -76,8 +67,7 @@ export class SavedLayoutSource implements LayoutSource {
     return { layout: { ...layout }, problem: { file: this.files.uiPath, issues, shown } };
   }
 
-  private load(content: UiFileContent): LoadedLayout {
-    const result = savedLayoutIn(content);
+  private load(result: LayoutResult): LoadedLayout {
     if (!result.ok) {
       return this.fallback(result.issues);
     }
@@ -87,14 +77,4 @@ export class SavedLayoutSource implements LayoutSource {
 
     return { layout };
   }
-}
-
-/** The layout in ui.yml, validated; the default when the file has none. */
-export function savedLayoutIn(content: UiFileContent): LayoutResult {
-  if (!content.ok) {
-    return { ok: false, issues: [{ path: '', message: content.problem }] };
-  }
-  const { layout } = content.values;
-
-  return layout === undefined ? { ok: true, layout: DEFAULT_LAYOUT } : validateLayout(layout);
 }

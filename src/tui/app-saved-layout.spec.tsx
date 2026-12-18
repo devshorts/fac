@@ -28,7 +28,7 @@ async function started(ui: UiConfigFixture): Promise<TuiHarness> {
   const h = TuiHarness.create([atGate('T-001', gate), atGate('T-002', gate)], {
     size: SIZE,
     uiPreferencesFile: ui.uiFile,
-    appProps: { pollMs: 20, layouts: ui.store() },
+    appProps: { pollMs: 20, layouts: ui.source() },
   });
 
   onTestFinished(() => {

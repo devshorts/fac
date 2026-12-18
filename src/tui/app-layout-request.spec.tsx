@@ -12,6 +12,9 @@ import { UiConfigFixture } from '../testing/ui-config-fixture.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
 import { LayoutAgent } from './layout/agent/layout-agent.js';
 import { DEFAULT_LAYOUT } from './layout/default-layout.js';
+import { openLayoutFiles } from './layout/layout-files.js';
+import { SavedLayoutSource } from './layout/layout-source.js';
+import { LayoutStore } from './layout/layout-store.js';
 
 const LIST = pane('task-list');
 const DETAIL = pane('task-detail');
@@ -94,14 +97,14 @@ class LayoutScene {
     this.h = DriverHarness.create({ workflow: { stages, layoutPersona: 'arranger' }, personas });
     this.h.newTask('Add login');
     this.h.newTask('Add logout');
-    const layouts = ui.store();
+    const layoutFiles = openLayoutFiles(ui.paths);
 
     this.tui = TuiHarness.over(this.h.app, {
       size: { columns: 160, rows: 40 },
       uiPreferencesFile: ui.uiFile,
       appProps: {
-        layouts,
-        layoutChanges: layouts,
+        layouts: new SavedLayoutSource(layoutFiles),
+        layoutChanges: new LayoutStore(layoutFiles),
         layoutAgent: new LayoutAgent({ app: this.h.app, userConfig: ui.paths }),
         ...props,
       },

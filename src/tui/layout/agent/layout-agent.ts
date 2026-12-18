@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { FactoryAppApi, PersonaChat } from '../../../engine/engine-contracts.js';
 import type { UserConfigPaths } from '../../../paths/user-config-paths.js';
-import type { LoadedLayout } from '../layout-source.js';
 import type { LayoutIssue } from '../layout-validation.js';
 
 import { requireLayoutPersona } from '../../../config/layout-persona.js';
@@ -11,6 +10,8 @@ import { FactoryError } from '../../../engine/errors.js';
 import { type RuntimeEnv, systemEnv } from '../../../env/runtime-env.js';
 import { FileUiPreferences } from '../../ui-preferences.js';
 import { withSavedRatio } from '../dashboard-ratio.js';
+import { openLayoutFiles } from '../layout-files.js';
+import { type LoadedLayout, SavedLayoutSource } from '../layout-source.js';
 import { LayoutStore } from '../layout-store.js';
 import { parseLayoutReply } from './layout-reply.js';
 import { layoutRequestPrompt, rejectedLayoutPrompt } from './layout-request-prompt.js';
@@ -42,6 +43,7 @@ export class LayoutAgent {
   private readonly preferences: FileUiPreferences;
   private readonly requests: LayoutRequestsFile;
   private running: RunningRequest | undefined;
+  private readonly source: SavedLayoutSource;
   private readonly store: LayoutStore;
 
   constructor(private readonly deps: LayoutAgentDeps) {
@@ -49,7 +51,9 @@ export class LayoutAgent {
 
     this.preferences = new FileUiPreferences(userConfig.uiPreferencesFile);
     this.requests = new LayoutRequestsFile(path.join(userConfig.layoutAgentDir, 'requests.json'), env);
-    this.store = new LayoutStore(userConfig, env);
+    const files = openLayoutFiles(userConfig, env);
+    this.source = new SavedLayoutSource(files);
+    this.store = new LayoutStore(files);
   }
 
   /**
@@ -108,7 +112,7 @@ export class LayoutAgent {
 
   /** The tree as `fac layout show` prints it: with the divider where the person left it. */
   private onScreen(): LoadedLayout {
-    const loaded = this.store.current();
+    const loaded = this.source.current();
 
     return { ...loaded, layout: withSavedRatio(loaded.layout, this.preferences) };
   }

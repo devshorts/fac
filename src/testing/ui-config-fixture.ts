@@ -5,6 +5,8 @@ import { onTestFinished } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
 import { UserConfigPaths } from '../paths/user-config-paths.js';
+import { openLayoutFiles } from '../tui/layout/layout-files.js';
+import { SavedLayoutSource } from '../tui/layout/layout-source.js';
 import { LayoutStore } from '../tui/layout/layout-store.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
 
@@ -57,9 +59,14 @@ export class UiConfigFixture {
     return parseYaml(fs.readFileSync(this.uiFile, 'utf8'));
   }
 
+  /** A new source, as another process would open it. */
+  source(): SavedLayoutSource {
+    return new SavedLayoutSource(openLayoutFiles(this.paths));
+  }
+
   /** A new store, as another process would open it. */
   store(): LayoutStore {
-    return new LayoutStore(this.paths);
+    return new LayoutStore(openLayoutFiles(this.paths));
   }
 
   writeHistory(json: string): void {

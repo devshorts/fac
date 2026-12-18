@@ -8,6 +8,8 @@ import type { EditMode } from './line-editor.js';
 
 import { App } from './app.js';
 import { LayoutAgent } from './layout/agent/layout-agent.js';
+import { openLayoutFiles } from './layout/layout-files.js';
+import { SavedLayoutSource } from './layout/layout-source.js';
 import { LayoutStore } from './layout/layout-store.js';
 import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from './ui-preferences.js';
@@ -35,7 +37,9 @@ export interface TuiOptions extends TuiLaunch {
 export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promise<void> {
   const mouse = new TerminalMouseMode(sequence => process.stdout.write(sequence));
   const unregister = restoreMouseOnExit(mouse);
-  const layouts = new LayoutStore(options.userConfig);
+  const layoutFiles = openLayoutFiles(options.userConfig);
+  const layouts = new SavedLayoutSource(layoutFiles);
+  const layoutChanges = new LayoutStore(layoutFiles);
   try {
     const instance = render(
       <App
@@ -49,7 +53,7 @@ export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promis
         dashboardUrl={options.dashboardUrl}
         preferences={new FileUiPreferences(options.userConfig.uiPreferencesFile)}
         layouts={layouts}
-        layoutChanges={layouts}
+        layoutChanges={layoutChanges}
         layoutAgent={new LayoutAgent({ app, userConfig: options.userConfig })}
       />,
       { alternateScreen: true }

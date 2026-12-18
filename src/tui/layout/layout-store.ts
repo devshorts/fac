@@ -1,43 +1,20 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import type { UserConfigPaths } from '../../paths/user-config-paths.js';
+import type { LayoutSnapshot } from './layout-history-file.js';
 import type { UiLayout } from './layout-schema.js';
 
 import { errorMessage, FactoryError } from '../../engine/errors.js';
-import { type RuntimeEnv, systemEnv } from '../../env/runtime-env.js';
-import { UiFile } from '../ui-file.js';
 import { NO_UI_PREFERENCES, uiPreferencesIn } from '../ui-preferences.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
-import { LayoutHistoryFile, type LayoutSnapshot } from './layout-history-file.js';
-import {
-  type LayoutFiles,
-  type LayoutSource,
-  type LoadedLayout,
-  savedLayoutIn,
-  SavedLayoutSource,
-} from './layout-source.js';
+import { type LayoutFiles, readSavedLayout } from './layout-files.js';
 import { type LayoutIssue, validateLayout } from './layout-validation.js';
 
 export type ApplyResult =
   { readonly ok: false; readonly issues: readonly LayoutIssue[] } | { readonly ok: true; readonly changed: boolean };
 
 /** Changes the user's layout in ui.yml and keeps the layouts before it. apply, undo and reset throw FactoryError when a file cannot be read or written. */
-export class LayoutStore implements LayoutSource {
-  private readonly files: LayoutFiles;
-  private readonly source: SavedLayoutSource;
-
-  constructor(
-    paths: Pick<UserConfigPaths, 'layoutHistoryFile' | 'uiPreferencesFile'>,
-    env: Pick<RuntimeEnv, 'uuid'> = systemEnv
-  ) {
-    this.files = {
-      history: new LayoutHistoryFile(paths.layoutHistoryFile, env),
-      ui: new UiFile(paths.uiPreferencesFile, env),
-      uiPath: paths.uiPreferencesFile,
-    };
-
-    this.source = new SavedLayoutSource(this.files);
-  }
+export class LayoutStore {
+  constructor(private readonly files: LayoutFiles) {}
 
   /** Writes nothing when the layout is invalid or already in effect. */
   apply(raw: unknown): ApplyResult {
@@ -47,10 +24,6 @@ export class LayoutStore implements LayoutSource {
     }
 
     return { ok: true, changed: this.replaceWith(snapshotOf(result.layout)) };
-  }
-
-  current(): LoadedLayout {
-    return this.source.current();
   }
 
   reset(): { readonly changed: boolean } {
@@ -86,8 +59,7 @@ export class LayoutStore implements LayoutSource {
 
   /** The state in ui.yml; undefined when its layout is invalid. */
   private savedSnapshot(): LayoutSnapshot | undefined {
-    const content = this.files.ui.read();
-    const result = savedLayoutIn(content);
+    const { content, result } = readSavedLayout(this.files.ui);
 
     return content.ok && result.ok ? { ...snapshotOf(result.layout), ...uiPreferencesIn(content.values) } : undefined;
   }

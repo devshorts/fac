@@ -15,6 +15,7 @@ import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { LayoutAgent } from '../tui/layout/agent/layout-agent.js';
 import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
+import { openLayoutFiles } from '../tui/layout/layout-files.js';
 import { fixedLayoutSource } from '../tui/layout/layout-source.js';
 import { LayoutStore } from '../tui/layout/layout-store.js';
 import { type Box, STATUS_ROWS, type TerminalSize } from '../tui/screen-layout.js';
@@ -344,7 +345,7 @@ export class TuiHarness {
       env: this.env,
       handoff: IDLE_HANDOFF,
       layouts: fixedLayoutSource(this.options.layout),
-      layoutChanges: new LayoutStore(userConfig),
+      layoutChanges: new LayoutStore(openLayoutFiles(userConfig)),
       layoutAgent: new LayoutAgent({ app: this.client, userConfig }),
       ...this.options.appProps,
       app: this.client,

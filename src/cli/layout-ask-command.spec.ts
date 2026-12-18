@@ -71,7 +71,7 @@ describe('fac layout ask', () => {
     expect(f.ui.readUi()).toEqual({ layout: LIST_BELOW });
 
     await f.run('undo');
-    expect(f.ui.store().current().layout).toEqual(DEFAULT_LAYOUT);
+    expect(f.ui.source().current().layout).toEqual(DEFAULT_LAYOUT);
   });
 
   it('says when the layout is already like that', async () => {

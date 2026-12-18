@@ -47,8 +47,8 @@ changes while you're in meetings sounds like a good trade, read on.
 
 ## Install
 
-Requires Node 24+, pnpm, git, and the `claude` CLI (the `agy` CLI too if you keep the
-second-model reviewers, and Ollama 0.14 or later for personas with `runner: ollama`). `gh` is used by the pr, ci and merge stages.
+Requires Node 24+, pnpm, git, and the `claude` CLI (the `agy` CLI too for personas with
+`runner: agy`, and Ollama 0.14 or later for personas with `runner: ollama`). `gh` is used by the pr, ci and merge stages.
 
 ```sh
 pnpm install

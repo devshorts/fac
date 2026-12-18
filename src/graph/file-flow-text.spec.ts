@@ -57,7 +57,7 @@ describe('formatFileFlowText', () => {
     expect(subtree(stages, '\u2500 cleanup')).toEqual(['\u2514\u2500\u2500 cleanup  cleanup']);
 
     expect(subtree(stages, '\u2500 plan-review ')).toEqual([
-      '\u251c\u2500\u2500 plan-review  plan-critic (agy gemini-4-hydrogen-high)',
+      '\u251c\u2500\u2500 plan-review  plan-critic (claude sonnet)',
       '\u2502   \u251c\u2500\u2500 reads',
       '\u2502   \u2502   \u251c\u2500\u2500 brief.md',
       '\u2502   \u2502   \u2514\u2500\u2500 plan.md',

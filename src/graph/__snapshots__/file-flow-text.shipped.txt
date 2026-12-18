@@ -9,7 +9,7 @@ By stage
 │   │   └── brief.md
 │   └── writes
 │       └── plan.md
-├── plan-review  plan-critic (agy gemini-4-hydrogen-high)
+├── plan-review  plan-critic (claude sonnet)
 │   ├── reads
 │   │   ├── brief.md
 │   │   └── plan.md

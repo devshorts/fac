@@ -5,8 +5,8 @@ import { ShippedConfig } from '../testing/shipped-config.js';
 describe('shipped plan-critic persona', () => {
   it('ships the settings the default workflow depends on', () => {
     expect(ShippedConfig.load().personas.get('plan-critic')).toMatchObject({
-      runner: 'agy',
-      model: 'gemini-4-hydrogen-high',
+      runner: 'claude',
+      model: 'sonnet',
       captureTo: 'plan-review.md',
     });
   });

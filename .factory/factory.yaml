@@ -193,8 +193,8 @@ vars:
   # The builder runs this once before its final commit (see defaults/factory.yaml); CI runs every spec.
   check: 'pnpm check:changed && pnpm build'
   # The merge stage runs this before `check` on the branch merged with the latest main, so a lint or type error fails fast.
-  # `check` runs only changed specs; this runs them all.
-  mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm verify && pnpm test'
+  # CI runs every spec before GitHub merges, so neither runs the full suite here.
+  mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm verify'
   # Commit unsigned when 1Password stops signing, so tasks keep moving overnight.
   # Queue merges with `gh pr merge --auto`: GitHub merges once the required checks pass, so a conflict fix
   # goes from build straight to pr and merge.

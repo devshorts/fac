@@ -30,6 +30,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   const parsed = YAML.parse(read(dir, 'factory.yaml')) as RawWorkflow;
   delete parsed.setup;
   delete parsed.maxParallel;
+  delete parsed.pruneAfterDays;
   delete parsed.tui;
   delete parsed.limits;
   delete parsed.pathRules;
@@ -56,7 +57,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
 }
 
 describe("this repo's .factory against the shipped defaults", () => {
-  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, tui, limits, pathRules, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits, vars.autoMerge, the ci gate and runsAfterConflict, build.limits, and intake.escalate', () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, pruneAfterDays, tui, limits, pathRules, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits, vars.autoMerge, the ci gate and runsAfterConflict, build.limits, and intake.escalate', () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 

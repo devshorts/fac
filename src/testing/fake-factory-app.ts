@@ -281,6 +281,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   );
   /** Proposes SPLIT_EXAMPLE for any task. */
   override readonly proposedSplit = vi.fn<FactoryAppApi['proposedSplit']>(() => SPLIT_EXAMPLE);
+  override readonly pruneDoneTasks = vi.fn<() => string[]>(() => []);
   override readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
   override readonly removeDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
   /** Reports success and changes no view. */

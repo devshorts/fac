@@ -59,6 +59,7 @@ async function openDashboard(context: CliContext): Promise<void> {
   const keyBindings = new KeybindingsFile(context.userConfig.keybindingsFile).load();
   const { editMode } = new UserConfigFile(context.userConfig.configFile).load();
   const app = await context.openApp();
+  app.pruneDoneTasks();
   await context.launchTui(app, { startedFromQueue: app.startQueued(), keyBindings, editMode });
 }
 

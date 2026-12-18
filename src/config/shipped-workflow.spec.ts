@@ -297,4 +297,13 @@ describe('shipped workflow', () => {
   it('ships maxParallel 3', () => {
     expect(ShippedConfig.load().workflow.maxParallel).toBe(3);
   });
+
+  it('documents pruneAfterDays in the shipped factory.yaml', () => {
+    expect(shippedHeader()).toContain('# pruneAfterDays (optional): how many days fac keeps a done task');
+    expect(shippedFactoryYaml()).toMatch(/^# pruneAfterDays: 7$/m);
+  });
+
+  it('ships without pruneAfterDays, so fac keeps every done task', () => {
+    expect(ShippedConfig.load().workflow.pruneAfterDays).toBeUndefined();
+  });
 });

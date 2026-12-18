@@ -363,7 +363,7 @@ describe('TaskQueueService', () => {
     }).toThrow(`${first.id} is cancelled; nothing can wait for it.`);
   });
 
-  it('dropDependency removes the id from every queued dependent and returns the ids it patched', () => {
+  it('dropDependencies removes the id from every queued dependent and returns the ids it patched', () => {
     const q = new QueueFixture();
     const first = q.h.newTask('First');
     const second = q.h.newTask('Second');
@@ -371,28 +371,45 @@ describe('TaskQueueService', () => {
     q.service.addDependency(second.id, first.id);
     q.service.addDependency(third.id, second.id);
 
-    const patched = q.service.dropDependency(first.id, 'queued');
+    const patched = q.service.dropDependencies([first.id], 'queued');
 
     expect(patched).toEqual([second.id]);
     expect(q.h.task(second.id).dependsOn).toEqual([]);
     expect(q.h.task(third.id).dependsOn).toEqual([second.id]);
   });
 
-  it('dropDependency skips a dependent whose lock is taken', () => {
+  it('dropDependencies removes several ids from one dependent and returns it once', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First').id;
+    const second = q.h.newTask('Second').id;
+    const third = q.h.newTask('Third').id;
+    const last = q.h.newTask('Last').id;
+
+    for (const id of [first, second, third]) {
+      q.service.addDependency(last, id);
+    }
+
+    const patched = q.service.dropDependencies([first, third], 'open');
+
+    expect(patched).toEqual([last]);
+    expect(q.h.task(last).dependsOn).toEqual([second]);
+  });
+
+  it('dropDependencies skips a dependent whose lock is taken', () => {
     const q = new QueueFixture();
     const first = q.h.newTask('First');
     const second = q.h.newTask('Second');
     q.service.addDependency(second.id, first.id);
     const lock = q.h.lock(second.id);
 
-    const patched = q.service.dropDependency(first.id, 'queued');
+    const patched = q.service.dropDependencies([first.id], 'queued');
     lock.release();
 
     expect(patched).toEqual([]);
     expect(q.h.task(second.id).dependsOn).toEqual([first.id]);
   });
 
-  it("dropDependency with 'open' also patches started tasks and a task whose driver is alive", () => {
+  it("dropDependencies with 'open' also patches started tasks and a task whose driver is alive", () => {
     const q = new QueueFixture();
     const first = q.h.newTask('First').id;
     const paused = q.h.newTask('Paused').id;
@@ -406,7 +423,7 @@ describe('TaskQueueService', () => {
     q.h.store.save({ ...q.h.task(done), status: 'done' });
     const lock = q.h.lock(driven);
 
-    const patched = q.service.dropDependency(first, 'open');
+    const patched = q.service.dropDependencies([first], 'open');
     lock.release();
 
     expect(patched).toEqual([paused, driven]);

@@ -130,6 +130,10 @@
 # maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks
 # up to this cap (default 3).
 #
+# pruneAfterDays (optional): how many days fac keeps a done task after it last changed. Older ones are deleted as
+# `fac delete` does when you open `fac` and when a driver's task rests; a task whose worktree is left stays.
+# Renaming or messaging a task restarts the count. Absent: kept forever.
+#
 # ollamaUrl (default http://localhost:11434): the Ollama server of personas with `runner: ollama`.
 #
 # briefPersona (optional) names the persona that updates the brief of a task that has not started when

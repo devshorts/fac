@@ -32,7 +32,7 @@ export interface TaskCancellerDeps {
   pullRequests: PullRequestService;
   env: RuntimeEnv;
   timers: TimerScheduler;
-  queue: Pick<TaskQueueService, 'dropDependency' | 'startedWaiters' | 'startEligible'>;
+  queue: Pick<TaskQueueService, 'dropDependencies' | 'startedWaiters' | 'startEligible'>;
 }
 
 function done(step: CancelStep, detail: string): CancelStepResult {
@@ -160,7 +160,7 @@ export class TaskCanceller {
   }
 
   private dropFromQueue(taskId: string): CancelStepResult {
-    const patched = this.deps.queue.dropDependency(taskId, 'queued');
+    const patched = this.deps.queue.dropDependencies([taskId], 'queued');
     const waiters = this.deps.queue.startedWaiters(taskId);
     const started = this.deps.queue.startEligible();
 

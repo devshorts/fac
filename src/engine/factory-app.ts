@@ -55,6 +55,7 @@ import { createRunners } from '../runners/runner-registry.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
 import { hasEventsForDriver, hearsBriefMessages } from '../tasks/brief-chat.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
+import { isDoneLongerThan } from '../tasks/done-task-age.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import {
   describeGateProblem,
@@ -306,17 +307,12 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   deleteTask(taskId: string): DeleteReport {
-    const task = this.requireStatus(taskId, DELETABLE, 'delete');
-    if (this.deps.store.isDriverAlive(taskId)) {
-      throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
-    }
-    this.requireWorktreeGone(task);
-    this.requireNoStartedWaiters(task);
+    const task = this.requireDeletable(taskId);
     const keptBranch = this.deps.git.branchExists(this.paths.repoRoot, task.branch) ? task.branch : undefined;
 
     // The folder goes first, so that a dependency on this task added in between fails as unknown.
     fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
-    this.taskQueue.dropDependency(taskId, 'open');
+    this.taskQueue.dropDependencies([taskId], 'open');
     this.startQueued();
 
     return { keptBranch };
@@ -348,6 +344,7 @@ export class FactoryApp implements FactoryAppApi {
     if (driver.wasInterrupted()) {
       return { task: rested };
     }
+    this.pruneAfterRest(taskId);
 
     return this.startQueuedAfterRest(rested);
   }
@@ -476,6 +473,27 @@ export class FactoryApp implements FactoryAppApi {
 
   proposedSplit(taskId: string): SplitProposal {
     return this.splitter.proposedSplit(taskId);
+  }
+
+  pruneDoneTasks(): string[] {
+    const days = this.config.workflow.pruneAfterDays;
+    if (days === undefined) {
+      return [];
+    }
+
+    const limit = { days, now: this.deps.env.now() };
+
+    const pruned = this.deps.store
+      .list()
+      .filter(task => isDoneLongerThan(task, limit))
+      .map(task => task.id)
+      .filter(id => this.tryRemoveFolder(id));
+
+    if (pruned.length > 0) {
+      this.taskQueue.dropDependencies(pruned, 'open');
+    }
+
+    return pruned;
   }
 
   queue(): QueuedTaskView[] {
@@ -800,6 +818,27 @@ export class FactoryApp implements FactoryAppApi {
     return this.deps.env.now().toISOString();
   }
 
+  /** Prunes after a drive, which a failed prune must not fail. */
+  private pruneAfterRest(taskId: string): void {
+    const outcome = this.pruneOutcome();
+
+    // A drive that changes nothing leaves an old done task old, so the prune can remove the driven task and its log.
+    if (outcome !== undefined && fs.existsSync(this.paths.taskDir(taskId))) {
+      new DriverLog(this.deps).write(taskId, outcome);
+    }
+  }
+
+  /** Prunes and returns the line that says what went or why it failed; undefined when no task went. */
+  private pruneOutcome(): string | undefined {
+    try {
+      const pruned = this.pruneDoneTasks();
+
+      return pruned.length === 0 ? undefined : `pruned ${pruned.join(', ')}`;
+    } catch (error) {
+      return `could not prune done tasks: ${errorMessage(error)}`;
+    }
+  }
+
   private readCurrentGate(task: TaskState): GateQuestions | undefined {
     const read = this.readStageGate(task);
 
@@ -808,6 +847,18 @@ export class FactoryApp implements FactoryAppApi {
 
   private readStageGate(task: TaskState): GateQuestionsRead {
     return readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+  }
+
+  /** The checks of deleteTask. */
+  private requireDeletable(taskId: string): TaskState {
+    const task = this.requireStatus(taskId, DELETABLE, 'delete');
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
+    }
+    this.requireWorktreeGone(task);
+    this.requireNoStartedWaiters(task);
+
+    return task;
   }
 
   private requireEndable(taskId: string): TaskState {
@@ -992,6 +1043,18 @@ export class FactoryApp implements FactoryAppApi {
       this.startQueued();
     } catch (error) {
       new DriverLog(this.deps).write(taskId, `could not start queued tasks: ${errorMessage(error)}`);
+    }
+  }
+
+  /** Removes the folder of a task that deleteTask would accept; false when it would refuse or the removal fails. */
+  private tryRemoveFolder(taskId: string): boolean {
+    try {
+      this.requireDeletable(taskId);
+      fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
+
+      return true;
+    } catch {
+      return false;
     }
   }
 

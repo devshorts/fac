@@ -131,6 +131,23 @@ describe('loadFactoryConfig', () => {
     expect(error.message).toContain('maxParallel');
   });
 
+  it('accepts pruneAfterDays: 7', () => {
+    fixture.write('factory.yaml', `pruneAfterDays: 7\n${WORKFLOW}`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(loadFactoryConfig(fixture.paths).workflow.pruneAfterDays).toBe(7);
+  });
+
+  it.each(['0', '-1', '1.5', '"7"'])('rejects pruneAfterDays: %s naming the field', value => {
+    fixture.write('factory.yaml', `pruneAfterDays: ${value}\n${WORKFLOW}`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues.map(issue => issue.path)).toEqual(['pruneAfterDays']);
+    expect(error.message).toContain('pruneAfterDays');
+  });
+
   it('rejects maxCycles below 1', () => {
     fixture.write('factory.yaml', `maxCycles: 0\n${WORKFLOW}`);
 

@@ -569,6 +569,8 @@ export const WorkflowSchema = z
     branchPrefix: z.string().default('factory/'),
     /** How many tasks may have an agent at work at once; the queue starts tasks up to this cap. */
     maxParallel: z.number().int().positive().default(3),
+    /** Days a done task is kept after its last change; absent = forever. */
+    pruneAfterDays: z.number().int().positive().optional(),
     /**
      * Shell command run in each new worktree before the first stage, and again when the task moves to a newer base,
      * e.g. "pnpm install". Must be safe to repeat.

@@ -550,6 +550,12 @@ export interface FactoryAppApi {
    * task that takes the freed id and the same title cannot reuse it.
    */
   deleteTask(taskId: string): DeleteReport;
+  /**
+   * Removes every done task that last changed more than workflow.pruneAfterDays days ago, as deleteTask does, and returns
+   * the removed ids in id order; [] when the setting is absent. Skips a task that deleteTask would refuse or that cannot
+   * be removed. Does not start the queue: call startQueued next.
+   */
+  pruneDoneTasks(): string[];
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
   ensureDriver(taskId: string): void;
   /**

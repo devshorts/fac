@@ -732,6 +732,11 @@ dependency, remove it with `fac queue after <id> <dep> --remove`.
 `fac cancel <id>` drops the task from its queued dependents and names each started task that still waits for it, with
 the command that releases it. `fac delete <id>` refuses a cancelled task until no started task waits for it.
 
+fac keeps every task until you delete it. With `pruneAfterDays: 7` at the top level of `.factory/factory.yaml`, it
+deletes each done task that last changed more than 7 days ago, as `fac delete` does: the task folder goes for good and
+the branch stays. This happens when you open `fac` and when a driver's task rests. Renaming or messaging a task restarts
+the count. Cancelled and split tasks stay, and so does a done task whose worktree is left.
+
 `--parent` records the task a new one is a part of: agents on the part see the parent and its other parts, and
 `fac status <id>` shows the link. The part does not wait for its parent; order parts with `--after`.
 

@@ -42,8 +42,8 @@ export interface TaskQueueServiceDeps {
 
 type QueuePatch = (task: TaskState) => TaskState;
 
-function withoutDependency(task: TaskState, dependencyId: string): string[] {
-  return task.dependsOn.filter(id => id !== dependencyId);
+function withoutDependencies(task: TaskState, dependencyIds: readonly string[]): string[] {
+  return task.dependsOn.filter(id => !dependencyIds.includes(id));
 }
 
 function withHold(task: TaskState, hold: Hold | undefined): TaskState {
@@ -87,17 +87,17 @@ export class TaskQueueService {
   }
 
   /**
-   * Removes taskId from dependsOn of its dependents and returns the ids it patched. open: every dependent that is not
+   * Removes taskIds from dependsOn of their dependents and returns the ids it patched. open: every dependent that is not
    * done, cancelled or split; queued: only queued dependents without a live driver.
    */
-  dropDependency(taskId: string, dependents: 'open' | 'queued'): string[] {
+  dropDependencies(taskIds: readonly string[], dependents: 'open' | 'queued'): string[] {
     const isTarget = (task: TaskState): boolean => (dependents === 'open' ? isOpen(task) : this.isWaitingInQueue(task));
 
     return this.deps.store.editDependencies(edit => {
-      const targets = edit.tasks.filter(task => task.dependsOn.includes(taskId) && isTarget(task));
+      const targets = edit.tasks.filter(task => task.dependsOn.some(id => taskIds.includes(id)) && isTarget(task));
 
       targets.forEach(task => {
-        edit.setDependsOn(task.id, withoutDependency(task, taskId));
+        edit.setDependsOn(task.id, withoutDependencies(task, taskIds));
       });
 
       return targets.map(task => task.id);
@@ -143,7 +143,7 @@ export class TaskQueueService {
         throw new FactoryError(`${taskId} does not wait for ${dependencyId}.`);
       }
 
-      edit.setDependsOn(taskId, withoutDependency(task, dependencyId));
+      edit.setDependsOn(taskId, withoutDependencies(task, [dependencyId]));
     });
   }
 

@@ -223,6 +223,12 @@ describe('fac with no command', () => {
     let launched: TuiLaunch | undefined;
     const app = new FakeFactoryApp(new FactoryPaths('/repo'), [taskView('T-001', { status: 'ready' })]);
 
+    app.pruneDoneTasks.mockImplementation(() => {
+      calls.push('pruneDoneTasks');
+
+      return [];
+    });
+
     app.startQueued.mockImplementation(() => {
       calls.push('startQueued');
 
@@ -250,12 +256,12 @@ describe('fac with no command', () => {
     return launched;
   }
 
-  it('starts eligible queued tasks before it opens the dashboard', async () => {
+  it('prunes done tasks, then starts eligible queued tasks before it opens the dashboard', async () => {
     const calls: string[] = [];
 
     await runFac(calls);
 
-    expect(calls).toEqual(['startQueued', 'launchTui T-001', 'approve a']);
+    expect(calls).toEqual(['pruneDoneTasks', 'startQueued', 'launchTui T-001', 'approve a']);
   });
 
   it("opens the dashboard with the user's keys", async () => {

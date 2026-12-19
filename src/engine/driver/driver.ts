@@ -231,6 +231,7 @@ export class TaskDriver {
     if (spent !== undefined) {
       const note = heldMessagesNote({ stage, deliveryFailure: limitText(spent) });
       this.holdForNextRun(record, { texts: [text], note });
+      this.recordHeldFailure(record, limitText(spent));
 
       return;
     }
@@ -241,10 +242,21 @@ export class TaskDriver {
       this.chatWith(record, session, { text, channel })
     );
 
-    for (const { persona, reason } of outcomes.filter(outcome => outcome.kind === 'failed')) {
+    const failed = outcomes.flatMap(outcome => (outcome.kind === 'failed' ? [outcome] : []));
+
+    for (const { persona, reason } of failed) {
       record.update(task => ({ ...task, note: withNote(task.note, `chat failed for ${persona}: ${reason}`) }));
     }
     const failures = new Set(outcomes.flatMap(outcome => (outcome.kind === 'notResumed' ? [outcome.failure] : [])));
+
+    const heldFailures = [
+      ...failed.map(({ persona, reason }) => `${persona}: ${reason}`),
+      ...[...failures].map(failure => RESUME_FAILURE_REASONS[failure]),
+    ];
+
+    if (heldFailures.length > 0) {
+      this.recordHeldFailure(record, heldFailures.join('; '));
+    }
     const leftovers = source.leftoversWithControl();
     if (failures.size === 0 && source.haltRequested === undefined) {
       input.deferred.push(...leftovers);
@@ -406,6 +418,17 @@ export class TaskDriver {
         updatedAt: env.now().toISOString(),
       });
     }
+  }
+
+  private recordHeldFailure(record: TaskRecord, failure: string): void {
+    record.update(task => {
+      const held = task.brainstorm?.held;
+      if (task.status !== 'brainstorming' || held === undefined) {
+        return task;
+      }
+
+      return { ...task, brainstorm: { ...task.brainstorm, held: { ...held, deliveryFailure: failure } } };
+    });
   }
 
   /** A moved branch may have new dependencies, so setup runs again. */

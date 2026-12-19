@@ -169,7 +169,8 @@ export type InboxEffect =
  *   pendingFeedback = pendingFeedback, then text, loops[s]=conflictLoops[s]=0 for stagesBetween(onFail, task.stage),
  *   cycles unchanged, note/pathHold/gateHeldByFac/conflictFix/lastFailure removed, the held stage's active
  *   lowEffortFixes entry becomes spent, effect none; else ignored.
- * message(text): any status -> effect chat, state unchanged; a gate stays open. While brainstorming, held.talked = true.
+ * message(text): any status -> effect chat, state unchanged; a gate stays open. While brainstorming, held.talked = true
+ *   and held.deliveryFailure removed.
  * pause: ready|running|awaiting_tasks -> paused, heldSince removed, repliedStage kept. stop: same as pause.
  * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
  *   to 0 when it was blocked, conflictFix, openConflict, lowEffortFixes and repliedStage kept. Ignored otherwise; on
@@ -195,7 +196,7 @@ export type InboxEffect =
  *   running|paused|blocked|failed -> brainstorm = {}, status kept. Ignored when the mode is on, and on done, cancelled
  *   and split.
  * brainstorm(off): not held -> brainstorm removed. Held, talked and the stage has a session -> brainstorm and noChanges
- *   removed, then as a reply with BRAINSTORM_WRAP_UP, effect revise. Held otherwise -> brainstorm
+ *   removed, then as a reply with brainstormWrapUp(task, held.next), effect revise. Held otherwise -> brainstorm
  *   removed, pendingFeedback kept, and by held.next: gate -> awaiting_gate, advance -> next stage, run -> ready. Ignored
  *   when the mode is off.
  * Ignored events still return {task with updatedAt unchanged, effect none}.

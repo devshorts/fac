@@ -92,6 +92,17 @@ describe('brainstormNote', () => {
     );
   });
 
+  it('appends a failed delivery', () => {
+    const task = held('gate', {
+      brainstorm: { held: { next: 'gate', talked: true, deliveryFailure: 'the saved session no longer exists' } },
+    });
+
+    expect(brainstormNote(task)).toBe(
+      'Held for a talk with its agent. Talk with `fac say T-001 "<message>"`; go on with `fac brainstorm T-001 --off`.' +
+        ' The last message did not reach its agent: the saved session no longer exists.'
+    );
+  });
+
   it('says that nobody can answer at a stage without a session', () => {
     expect(brainstormNote(held('run', { runs: [] }))).toBe(
       'Held at cook, where no agent has a session to talk to. Go on with `fac brainstorm T-001 --off`.'

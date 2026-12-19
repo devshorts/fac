@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { BrainstormFixture } from '../../testing/brainstorm-fixture.js';
+import { brainstormNote } from '../../views/brainstorm-text.js';
+import { RESUME_FAILURE_REASONS } from '../driver/personas/held-messages.js';
 import { BRAINSTORM_WRAP_UP } from './brainstorm-hold.js';
 
 describe('a task created in brainstorm mode', () => {
@@ -96,6 +98,24 @@ describe('talking with the agent of a held task', () => {
     expect(chat?.request.resumeSessionId).toBe(f.h.runner.runs[1]?.sessionId);
     expect(chat?.request.firstMessage).toContain('What about leeks?');
     expect(f.h.taskFile(held.id, talked.runs[2]?.logPath ?? '')).toContain('Leeks work.');
+  });
+
+  it('keeps a failed delivery on the hold until the next message', async () => {
+    const f = new BrainstormFixture();
+    const held = await f.heldAtCook();
+    const reason = RESUME_FAILURE_REASONS['session-missing'];
+
+    f.h.runner.enqueue({ resumeFailure: 'session-missing', turns: [{ text: '' }] });
+    f.h.app.say(held.id, 'Leeks?');
+    const failed = await f.h.drive(held.id);
+
+    expect(failed).toMatchObject({ status: 'brainstorming', brainstorm: { held: { deliveryFailure: reason } } });
+    expect(brainstormNote(failed)).toContain(reason);
+
+    const talked = await f.talk(failed, 'Onions?', { text: 'Fine.' });
+
+    expect(talked.status).toBe('brainstorming');
+    expect(talked.brainstorm?.held).not.toHaveProperty('deliveryFailure');
   });
 
   it('passes a message with no session on as feedback', async () => {

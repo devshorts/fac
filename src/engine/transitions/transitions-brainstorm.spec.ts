@@ -4,7 +4,7 @@ import type { InboxEvent, TaskState } from '../../tasks/task-state.js';
 import type { InboxEffect, StageResult } from '../engine-contracts.js';
 
 import { EngineFixtures, FIXTURE_NOW } from '../../testing/engine-fixtures.js';
-import { BRAINSTORM_WRAP_UP, withBrainstormRequests } from './brainstorm-hold.js';
+import { BRAINSTORM_OPEN_WORK_WRAP_UP, BRAINSTORM_WRAP_UP, withBrainstormRequests } from './brainstorm-hold.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
 
 const AT = '2026-01-01T12:00:00.000Z';
@@ -222,7 +222,7 @@ describe('turning brainstorm mode off', () => {
     expect(task).toMatchObject({ stage: 'synth', status: 'ready', pendingFeedback: 'Use leeks.' });
   });
 
-  it('revises the stage after a talk, with the open feedback first', () => {
+  it('revises the stage after a talk with the open-work wrap-up when the held stage runs again', () => {
     const talked = heldFor('run', {
       brainstorm: { held: { next: 'run', talked: true } },
       pendingFeedback: 'fix the bug',
@@ -233,8 +233,39 @@ describe('turning brainstorm mode off', () => {
 
     expect(effect).toEqual({ kind: 'revise' });
     expect(task).toMatchObject({ stage: 'plan', status: 'ready', repliedStage: 'plan' });
-    expect(task.pendingFeedback).toBe(`fix the bug\n\n${BRAINSTORM_WRAP_UP}`);
+    expect(task.pendingFeedback).toBe(`fix the bug\n\n${BRAINSTORM_OPEN_WORK_WRAP_UP}`);
+    expect(task.pendingFeedback).not.toContain('change nothing else');
     expect(task).not.toHaveProperty('noChanges');
+    expect(task).not.toHaveProperty('brainstorm');
+  });
+
+  it('sends the open-work wrap-up when feedback is open', () => {
+    const talked = heldFor('advance', {
+      brainstorm: { held: { next: 'advance', talked: true } },
+      pendingFeedback: 'fix the bug',
+    });
+
+    const { task } = send(talked, OFF);
+
+    expect(task.pendingFeedback).toBe(`fix the bug\n\n${BRAINSTORM_OPEN_WORK_WRAP_UP}`);
+  });
+
+  it.each(['gate', 'advance'] as const)('sends the usual wrap-up after a talk held with next %s', next => {
+    const talked = heldFor(next, { brainstorm: { held: { next, talked: true } } });
+
+    const { task, effect } = send(talked, OFF);
+
+    expect(effect).toEqual({ kind: 'revise' });
+    expect(task.pendingFeedback).toBe(BRAINSTORM_WRAP_UP);
+  });
+
+  it('drops a failed delivery', () => {
+    const failed = heldFor('gate', {
+      brainstorm: { held: { next: 'gate', talked: true, deliveryFailure: 'the saved session no longer exists' } },
+    });
+
+    const { task } = send(failed, OFF);
+
     expect(task).not.toHaveProperty('brainstorm');
   });
 });
@@ -245,6 +276,16 @@ describe('other events on a held task', () => {
       task: { status: 'brainstorming', brainstorm: { held: { next: 'gate', talked: true } } },
       effect: { kind: 'chat', text: 'Why?' },
     });
+  });
+
+  it('clears a failed delivery when the next message arrives', () => {
+    const failed = heldFor('advance', {
+      brainstorm: { held: { next: 'advance', talked: true, deliveryFailure: 'the saved session no longer exists' } },
+    });
+
+    const { task } = send(failed, { type: 'message', text: 'Again?', at: AT });
+
+    expect(task.brainstorm).toEqual({ held: { next: 'advance', talked: true } });
   });
 
   it.each([

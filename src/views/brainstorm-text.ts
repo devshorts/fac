@@ -77,7 +77,11 @@ export function brainstormNote(task: BrainstormingTask): string | undefined {
   }
   const end = `\`${endBrainstormCommandLine(task.id)}\``;
 
-  return hasCurrentStageSession(task)
+  const base = hasCurrentStageSession(task)
     ? `Held for a talk with its agent. Talk with \`fac say ${task.id} "<message>"\`; go on with ${end}.`
     : `Held at ${task.stage}, where no agent has a session to talk to. Go on with ${end}.`;
+
+  const failure = task.brainstorm?.held?.deliveryFailure;
+
+  return failure === undefined ? base : `${base} The last message did not reach its agent: ${failure}.`;
 }

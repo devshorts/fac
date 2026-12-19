@@ -30,7 +30,7 @@ import { hasCurrentStageSession } from '../driver/stage/stage-session.js';
 import { joinTexts } from '../join-texts.js';
 import { resumeFromProblem, stagesBetween } from '../workflow/resume-stage.js';
 import { findStage, nextStage, requireStage, stageIndex } from '../workflow/stage-lookup.js';
-import { BRAINSTORM_WRAP_UP, holdAfterResult, startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
+import { brainstormWrapUp, holdAfterResult, startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
 import { holdFeedback } from './held-feedback.js';
 import { remainingConflictFix, startConflictFix } from './repair/conflict-fix.js';
 import { settleLowEffortFix, startLowEffortFix } from './repair/low-effort-fix.js';
@@ -642,7 +642,7 @@ function message(task: TaskState, input: { text: string; now: string }): Transit
     return { task, effect };
   }
 
-  return { task: { ...task, brainstorm: { held: { ...held, talked: true } }, updatedAt: now }, effect };
+  return { task: { ...task, brainstorm: { held: { next: held.next, talked: true } }, updatedAt: now }, effect };
 }
 
 function turnBrainstormOn(task: TaskState, now: string): Transition {
@@ -667,7 +667,7 @@ function turnBrainstormOff(task: TaskState, workflow: Workflow, now: string): Tr
   if (held.talked && hasCurrentStageSession(task)) {
     const { noChanges: _noChanges, ...open } = rest;
 
-    return revise(open, { text: BRAINSTORM_WRAP_UP, now, answered: false });
+    return revise(open, { text: brainstormWrapUp(rest, held.next), now, answered: false });
   }
 
   return { task: { ...afterHold(rest, workflow, held.next), updatedAt: now }, effect: NO_EFFECT };

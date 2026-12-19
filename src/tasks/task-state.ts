@@ -242,6 +242,8 @@ export const BrainstormSchema = z.strictObject({
       next: z.enum(['advance', 'gate', 'run']),
       /** A message reached the task while it was held. */
       talked: z.boolean(),
+      /** Why the last message to the held task's agent did not reach it; cleared by the next message. */
+      deliveryFailure: z.string().min(1).optional(),
     })
     .optional(),
 });

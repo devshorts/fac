@@ -14,6 +14,18 @@ export const BRAINSTORM_WRAP_UP =
   'that needs no change, because files this run does not write count as missing. Then end with the same signals as a ' +
   'normal run of this stage.';
 
+/** Ends a talk while work is still open: asks the agent to do it as agreed, without "change nothing else". */
+export const BRAINSTORM_OPEN_WORK_WRAP_UP =
+  'The talk about your work is over, and the task goes on from here. Finish the open work above as agreed in this ' +
+  'conversation, and bring your output files in line with it. Write each of them again, also one that needs no ' +
+  'change, because files this run does not write count as missing. Then end with the same signals as a normal run of ' +
+  'this stage.';
+
+/** BRAINSTORM_OPEN_WORK_WRAP_UP when next is 'run' or pendingFeedback is set, else BRAINSTORM_WRAP_UP. */
+export function brainstormWrapUp(task: Pick<TaskState, 'pendingFeedback'>, next: HoldNext): string {
+  return next === 'run' || task.pendingFeedback !== undefined ? BRAINSTORM_OPEN_WORK_WRAP_UP : BRAINSTORM_WRAP_UP;
+}
+
 export function withoutBrainstorm(task: TaskState): TaskState {
   const { brainstorm: _brainstorm, ...rest } = task;
 

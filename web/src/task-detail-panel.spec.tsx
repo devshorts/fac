@@ -120,6 +120,18 @@ describe('task detail panel', () => {
     expect(panel.textContent).toContain('2m30s working');
   });
 
+  it('shows the chat date when the day changes', async () => {
+    const page = await DashboardPage.open();
+    const { h } = page.fixture;
+    h.store.appendInbox('T-004', { type: 'message', text: 'late', at: '2026-12-17T21:09:00.000Z' });
+    h.store.appendInbox('T-004', { type: 'message', text: 'early', at: '2026-12-18T01:00:00.000Z' });
+
+    const panel = await page.select('T-004');
+
+    expect(texts(panel, '.chat-day')).toEqual(['2026-12-17', '2026-12-18']);
+    expect(texts(panel, '.chat-entry .chat-clock')).toEqual(['21:09', '01:00']);
+  });
+
   it('moves focus to the panel heading', async () => {
     const page = await DashboardPage.open();
 

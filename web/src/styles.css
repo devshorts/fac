@@ -63,6 +63,11 @@ a {
   color: var(--yellow);
 }
 
+.chat-day {
+  margin-top: 0.5em;
+  font-size: 0.85em;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

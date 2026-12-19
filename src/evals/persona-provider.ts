@@ -48,7 +48,7 @@ export default class PersonaProvider implements ApiProvider {
         repoRoot: paths.repoRoot,
         config,
         runners: runners(config.workflow.ollamaUrl),
-        shell: new LoggedShellRunner(launcher),
+        shell: new LoggedShellRunner(launcher, env),
         git,
         env,
         environment,

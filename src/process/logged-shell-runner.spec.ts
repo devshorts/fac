@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GroupProcess, SpawnOptions } from './process-launcher.js';
 
 import { processEnvironment } from '../env/process.environment.js';
+import { SettableClockEnv } from '../testing/settable-clock-env.js';
 import { LoggedShellRunner } from './logged-shell-runner.js';
 import { NodeProcessLauncher } from './node-process-launcher.js';
 
@@ -23,9 +24,12 @@ class ExitObservingLauncher extends NodeProcessLauncher {
   }
 }
 
+const STAMP = '2026-12-17T21:09:05.000Z';
+
 describe('LoggedShellRunner', () => {
   const runner = new LoggedShellRunner(
     new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 300 }),
+    new SettableClockEnv(new Date(STAMP)),
     { orphanGraceMs: 200 }
   );
 
@@ -59,9 +63,22 @@ describe('LoggedShellRunner', () => {
     expect(result.exitCode).toBe(0);
     expect(result.stopped).toBe(false);
     expect(loggedLines()).toHaveLength(3);
-    expect(loggedLines()).toContainEqual({ stream: 'stdout', text: 'hello fac' });
-    expect(loggedLines()).toContainEqual({ stream: 'stderr', text: 'oops' });
-    expect(loggedLines()).toContainEqual({ stream: 'stdout', text: dir });
+    expect(loggedLines()).toContainEqual({ stream: 'stdout', text: 'hello fac', at: STAMP });
+    expect(loggedLines()).toContainEqual({ stream: 'stderr', text: 'oops', at: STAMP });
+    expect(loggedLines()).toContainEqual({ stream: 'stdout', text: dir, at: STAMP });
+  });
+
+  it('stamps each line with the injected clock', async () => {
+    await run('echo out; echo err >&2');
+
+    expect(loggedLines()).toEqual(
+      expect.arrayContaining([
+        { stream: 'stdout', text: 'out', at: STAMP },
+        { stream: 'stderr', text: 'err', at: STAMP },
+      ])
+    );
+
+    expect(loggedLines()).toHaveLength(2);
   });
 
   it('returns the exit code and the last 40 lines', async () => {
@@ -94,7 +111,10 @@ describe('LoggedShellRunner', () => {
 
   it('stops a background child holding stdout open after the leader exited', async () => {
     const launcher = new ExitObservingLauncher({ environment: processEnvironment(), killGraceMs: 300 });
-    const patientRunner = new LoggedShellRunner(launcher, { orphanGraceMs: 60000 });
+
+    const patientRunner = new LoggedShellRunner(launcher, new SettableClockEnv(new Date(STAMP)), {
+      orphanGraceMs: 60000,
+    });
 
     const result = await run('echo hi; sleep 30 &', () => launcher.leaderExited, patientRunner);
 

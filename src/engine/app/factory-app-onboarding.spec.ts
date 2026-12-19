@@ -298,6 +298,21 @@ describe('FactoryApp onboarding', () => {
     expect(blocked.runs.find(run => run.kind === 'apply-onboarding')?.exitCode).toBe(1);
     expect(OnboardingFixture.snapshot(h.repo.paths)).toEqual(before);
   });
+
+  it('stamps the rejected apply reason in its run log with the clock', async () => {
+    const h = harness();
+    const drafts = { ...DEFAULT_DRAFTS, 'personas/nobody.local.md': 'x' };
+    const gated = await atGate(h, [OnboardingFixture.scanRun(), OnboardingFixture.proposeRun({ drafts })]);
+
+    const blocked = await approveAndDrive(h, gated.id);
+
+    const apply = blocked.runs.find(run => run.kind === 'apply-onboarding');
+    const [line] = (h.taskFile(blocked.id, apply?.logPath ?? '') ?? '').trim().split('\n');
+    const record = JSON.parse(line ?? '{}') as { stream?: string; at?: string };
+    expect(record.stream).toBe('stderr');
+    expect(Date.parse(record.at ?? '')).toBeGreaterThanOrEqual(Date.parse(apply?.startedAt ?? ''));
+    expect(Date.parse(record.at ?? '')).toBeLessThanOrEqual(Date.parse(apply?.endedAt ?? ''));
+  });
 });
 
 describe('FactoryApp.startOnboarding errors', () => {

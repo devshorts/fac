@@ -51,6 +51,38 @@ describe('LogPrinter', () => {
     expect(out).toEqual(['== review (skipped) run r2: rebase conflict at "pr": only the conflict fix is new']);
   });
 
+  it('prints the time of each command log line that has one', () => {
+    const run: RunRecord = {
+      runId: 'r5',
+      stage: 'pr',
+      kind: 'command',
+      startedAt: '2026-01-01T10:00:00.000Z',
+      logPath: 'runs/r5.jsonl',
+    };
+
+    const app = new FakeFactoryApp(new FactoryPaths(root), [taskView('T-001', { status: 'done', runs: [run] })]);
+    const log = path.join(app.paths.taskDir('T-001'), 'runs', 'r5.jsonl');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+
+    const lines = [
+      { stream: 'stdout', text: 'pushed', at: '2026-01-01T10:00:07.000Z' },
+      { stream: 'stderr', text: 'warning', at: '2026-01-01T10:00:09.000Z' },
+      { stream: 'stdout', text: 'old line' },
+    ];
+
+    fs.writeFileSync(log, lines.map(line => `${JSON.stringify(line)}\n`).join(''));
+    const context = new CapturingCliContext(app);
+
+    new LogPrinter(app, 'T-001', { io: context.io, raw: false }).printLatest();
+
+    expect(context.outLines).toEqual([
+      '== pr (command) run r5',
+      '10:00:07 pushed',
+      '10:00:09 stderr: warning',
+      'old line',
+    ]);
+  });
+
   it('names the model and effort of a persona run', () => {
     const run: RunRecord = {
       runId: 'r4',

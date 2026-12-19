@@ -72,13 +72,18 @@ export class CheckTrialRunner {
   }
 
   private notRun(candidate: Candidates['checks'][number], reason: string, logPath: string): CheckTrial {
-    appendShellLogLine(logPath, 'stderr', `${candidate.name} ${reason}`);
+    appendShellLogLine(logPath, { stream: 'stderr', text: `${candidate.name} ${reason}`, at: this.deps.env.now() });
 
     return { ...candidate, passed: false, durationMs: 0, reason };
   }
 
   private async timed(input: { name: string; command: string }, run: CheckTrialRun): Promise<TimedRun> {
-    appendShellLogLine(run.logPath, 'stdout', `trial ${input.name}: ${input.command}`);
+    appendShellLogLine(run.logPath, {
+      stream: 'stdout',
+      text: `trial ${input.name}: ${input.command}`,
+      at: this.deps.env.now(),
+    });
+
     const startedAt = this.deps.env.now().getTime();
 
     const result = await this.deps.shell.run({
@@ -97,9 +102,17 @@ export class CheckTrialRunner {
     const passed = result.exitCode === 0;
     const reason = exitReason(result.exitCode, result.tail);
     if (passed) {
-      appendShellLogLine(run.logPath, 'stdout', `${input.name} passed in ${(durationMs / 1000).toFixed(1)}s`);
+      appendShellLogLine(run.logPath, {
+        stream: 'stdout',
+        text: `${input.name} passed in ${(durationMs / 1000).toFixed(1)}s`,
+        at: this.deps.env.now(),
+      });
     } else {
-      appendShellLogLine(run.logPath, 'stderr', `${input.name} failed: ${reason}`);
+      appendShellLogLine(run.logPath, {
+        stream: 'stderr',
+        text: `${input.name} failed: ${reason}`,
+        at: this.deps.env.now(),
+      });
     }
 
     return { kind: 'ran', trial: { command: input.command, passed, durationMs, reason } };

@@ -89,8 +89,9 @@ describe('buildGateTalkPane', () => {
   it('shows the end of the conversation while it follows', () => {
     const { lines, window } = buildGateTalkPane({ ...request, scroll: FOLLOW });
 
-    expect(window).toMatchObject({ lineCount: 30, rows: 8, scroll: 23, below: 0 });
-    expect(lineText(lineAt(lines, 29))).toContain('point 30');
+    expect(window).toMatchObject({ lineCount: 31, rows: 8, scroll: 24, below: 0 });
+    expect(lineText(lineAt(lines, 0))).toBe('2026-01-01');
+    expect(lineText(lineAt(lines, 30))).toContain('point 30');
   });
 
   it('wraps the draft to the text of its box', () => {

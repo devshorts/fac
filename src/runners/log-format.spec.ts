@@ -90,6 +90,17 @@ describe('formatCommandLogLine', () => {
       'https://github.com/example/repo/pull/12',
     ]);
   });
+
+  it('prefixes HH:MM:SS on timed lines', () => {
+    const at = '2026-12-17T21:09:05.123Z';
+
+    expect(formatCommandLogLine(JSON.stringify({ stream: 'stderr', text: 'x', at }))).toBe('21:09:05 stderr: x');
+    expect(formatCommandLogLine(JSON.stringify({ stream: 'stdout', text: 'x', at }))).toBe('21:09:05 x');
+  });
+
+  it.each(['nope', 5])('ignores an invalid at %j', at => {
+    expect(formatCommandLogLine(JSON.stringify({ stream: 'stderr', text: 'x', at }))).toBe('stderr: x');
+  });
 });
 
 describe('commandLogText', () => {
@@ -97,6 +108,13 @@ describe('commandLogText', () => {
     expect(commandLogText(JSON.stringify({ stream: 'stderr', text: '  a\nb' }))).toBe('  a\nb');
     expect(commandLogText(JSON.stringify({ stream: 'stdout', text: 'fine' }))).toBe('fine');
     expect(commandLogText('not json')).toBeUndefined();
+  });
+
+  it('leaves the time out of the text', () => {
+    const line = JSON.stringify({ stream: 'stderr', text: 'rebase conflict: a', at: '2026-12-17T21:09:05.000Z' });
+
+    expect(commandLogText(line)).toBe('rebase conflict: a');
+    expect(commandLogStderr(line)).toBe('rebase conflict: a');
   });
 });
 

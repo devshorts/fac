@@ -180,13 +180,13 @@ export class StageExecutor {
       const applier = new OnboardingApplier({ paths, store, personaNames: new Set(config.personas.keys()) });
       const outcome = applier.apply(record.taskId);
       if (outcome.kind === 'rejected') {
-        appendShellLogLine(logPath, 'stderr', outcome.reason);
+        appendShellLogLine(logPath, { stream: 'stderr', text: outcome.reason, at: this.deps.env.now() });
 
         return { kind: 'fail', reason: outcome.reason, failureContext: outcome.reason };
       }
 
       for (const file of outcome.written) {
-        appendShellLogLine(logPath, 'stdout', `wrote ${file}`);
+        appendShellLogLine(logPath, { stream: 'stdout', text: `wrote ${file}`, at: this.deps.env.now() });
       }
 
       return { kind: 'pass' };
@@ -552,7 +552,7 @@ export class StageExecutor {
 
       if (!candidates.ok) {
         const reason = `Cannot run check trials: ${candidates.reason}.`;
-        appendShellLogLine(logPath, 'stderr', reason);
+        appendShellLogLine(logPath, { stream: 'stderr', text: reason, at: this.deps.env.now() });
 
         return { kind: 'fail', reason, failureContext: reason };
       }

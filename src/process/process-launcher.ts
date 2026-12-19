@@ -28,7 +28,7 @@ export interface ShellRunRequest {
   command: string;
   cwd: string;
   env: Record<string, string>;
-  /** Absolute; each output line appended as {"stream":"stdout"|"stderr","text":"..."} JSONL. */
+  /** Absolute; each output line appended as {"stream":"stdout"|"stderr","text":"...","at":"<ISO-8601 UTC>"} JSONL. */
   logPath: string;
   /** Polled every pollMs; when true the process group is killed. */
   shouldStop: () => boolean;

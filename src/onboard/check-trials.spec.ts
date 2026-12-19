@@ -26,7 +26,10 @@ class TrialFixture {
     this.write('scripts/check-fail.sh', '#!/bin/sh\necho lint failed\nexit 3\n');
 
     const shell = new ClockAdvancingShellRunner(
-      new LoggedShellRunner(new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })),
+      new LoggedShellRunner(
+        new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 }),
+        this.clock
+      ),
       this.clock,
       STEP_MS
     );
@@ -38,12 +41,16 @@ class TrialFixture {
     fs.rmSync(this.dir, { recursive: true, force: true });
   }
 
-  loggedTexts(): string[] {
+  loggedRecords(): { text: string; at?: string }[] {
     return fs
       .readFileSync(this.logPath, 'utf8')
       .trim()
       .split('\n')
-      .map(line => (JSON.parse(line) as { text: string }).text);
+      .map(line => JSON.parse(line) as { text: string; at?: string });
+  }
+
+  loggedTexts(): string[] {
+    return this.loggedRecords().map(record => record.text);
   }
 
   run(candidates: Candidates, shouldStop: () => boolean = () => false): Promise<CheckTrialOutcome> {
@@ -121,6 +128,19 @@ describe('CheckTrialRunner', () => {
     expect(trials.checks).toEqual([
       { ...PASS, passed: false, durationMs: 0, reason: 'not run: setup failed' },
       { ...FAIL, passed: false, durationMs: 0, reason: 'not run: setup failed' },
+    ]);
+  });
+
+  it('stamps header and result lines with the clock', async () => {
+    await fixture.trials({ setup: null, checks: [PASS, PIPED] });
+
+    const stamped = fixture.loggedRecords().map(record => [record.text, record.at]);
+
+    expect(stamped).toEqual([
+      [`trial check-pass: ${PASS.command}`, '2026-01-01T00:00:00.000Z'],
+      ['all good', '2026-01-01T00:00:00.000Z'],
+      ['check-pass passed in 1.5s', '2026-01-01T00:00:01.500Z'],
+      [expect.stringMatching(/^piped not run:/), '2026-01-01T00:00:01.500Z'],
     ]);
   });
 

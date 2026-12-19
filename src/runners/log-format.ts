@@ -1,5 +1,6 @@
 import type { JsonObject } from '../json/json-object.js';
 
+import { formatClockSeconds, parseTimestamp } from '../views/timestamp-labels.js';
 import { parseAgyLine } from './agy-protocol.js';
 import { objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
 
@@ -156,6 +157,8 @@ export function formatAgyLogLine(raw: string): string | undefined {
 interface CommandLogRecord {
   readonly stream: string | undefined;
   readonly text: string;
+  /** Canonical ISO UTC; undefined in logs written before lines were stamped, or when invalid. */
+  readonly at: string | undefined;
 }
 
 function parseCommandLogLine(raw: string): CommandLogRecord | undefined {
@@ -164,10 +167,16 @@ function parseCommandLogLine(raw: string): CommandLogRecord | undefined {
     return undefined;
   }
 
-  return { stream: stringField(record, 'stream'), text: stringField(record, 'text') ?? '' };
+  const at = stringField(record, 'at');
+
+  return {
+    stream: stringField(record, 'stream'),
+    text: stringField(record, 'text') ?? '',
+    at: at === undefined ? undefined : parseTimestamp(at),
+  };
 }
 
-/** Shell output lines logged as {"stream":"stdout"|"stderr","text":"..."}. */
+/** Shell output lines logged as {"stream":"stdout"|"stderr","text":"...","at"?:"<ISO>"}; `HH:MM:SS ` leads when `at` is set. */
 export function formatCommandLogLine(raw: string): string | undefined {
   const record = parseCommandLogLine(raw);
   if (record === undefined) {
@@ -178,7 +187,9 @@ export function formatCommandLogLine(raw: string): string | undefined {
     return undefined;
   }
 
-  return record.stream === 'stderr' ? `stderr: ${text}` : text;
+  const line = record.stream === 'stderr' ? `stderr: ${text}` : text;
+
+  return record.at === undefined ? line : `${formatClockSeconds(record.at)} ${line}`;
 }
 
 /** The full text of a command log line; undefined for unparsable lines. */

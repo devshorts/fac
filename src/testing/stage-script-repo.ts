@@ -278,7 +278,8 @@ export class StageScriptRepo {
 
   private runLogged(command: StageCommand, logName: string): Promise<ShellRunResult> {
     const shell = new LoggedShellRunner(
-      new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })
+      new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 }),
+      new CountingIdEnv()
     );
 
     return shell.run({

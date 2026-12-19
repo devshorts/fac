@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { RuntimeEnv } from '../env/runtime-env.js';
 import type {
   GroupProcess,
   ProcessLauncher,
@@ -24,6 +25,7 @@ export class LoggedShellRunner implements ShellRunner {
 
   constructor(
     private readonly launcher: ProcessLauncher,
+    private readonly env: RuntimeEnv,
     options: LoggedShellRunnerOptions = {}
   ) {
     this.orphanGraceMs = options.orphanGraceMs ?? DEFAULT_ORPHAN_GRACE_MS;
@@ -34,7 +36,7 @@ export class LoggedShellRunner implements ShellRunner {
     const child = this.launcher.spawn('sh', ['-c', request.command], { cwd: request.cwd, env: request.env });
     child.stdin.end();
 
-    const log = new ShellOutputLog(request.logPath);
+    const log = new ShellOutputLog(request.logPath, this.env);
     const drained = Promise.all([log.follow(child.stdout, 'stdout'), log.follow(child.stderr, 'stderr')]);
     const stopWatch = watchForStop(child, request);
     const exitCode = await child.exited;

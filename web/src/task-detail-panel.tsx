@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 
 import type { ChatEntry } from '../../src/views/chat-model.js';
 import type { TaskStats } from '../../src/views/task-stats.js';
 
 import { noteText, scopesLabel } from '../../src/views/task-labels.js';
 import { stageStates } from '../../src/views/task-stages.js';
+import { dayBreaks, formatClock } from '../../src/views/timestamp-labels.js';
 import { BRIEF_LINES, type TaskDetailResponse, type TaskRow } from '../../src/web/web-api-contracts.js';
 import { BriefMarkdown } from './brief-markdown.js';
 import { CopyCommand } from './copy-command.js';
@@ -41,6 +42,23 @@ function chatText(entry: ChatEntry): string {
   }
 
   return entry.text ?? `${entry.type === 'approve' ? 'approved' : entry.type} ${entry.stage ?? ''}`.trim();
+}
+
+function ChatTail({ entries }: { entries: readonly ChatEntry[] }) {
+  const days = dayBreaks(entries, entry => entry.at);
+
+  return entries.map((entry, index) => {
+    const day = days[index];
+
+    return (
+      <Fragment key={index}>
+        {day === undefined ? null : <div className="chat-day muted">{day}</div>}
+        <div className="chat-entry">
+          <span className="chat-clock muted">{formatClock(entry.at)}</span> {chatSpeaker(entry)} {chatText(entry)}
+        </div>
+      </Fragment>
+    );
+  });
 }
 
 function totalTokens(stats: TaskStats): number {
@@ -92,11 +110,7 @@ function DetailCards({ detail }: { detail: TaskDetailResponse }) {
         </ul>
       </DetailCard>
       <DetailCard title="Chat" empty={detail.chatTail.length === 0 ? 'No chat yet.' : undefined}>
-        {detail.chatTail.map((entry, index) => (
-          <div key={index} className="chat-entry">
-            {chatSpeaker(entry)} {chatText(entry)}
-          </div>
-        ))}
+        <ChatTail entries={detail.chatTail} />
       </DetailCard>
       <DetailCard title="Session" empty={detail.session === undefined ? 'No agent session yet.' : undefined}>
         <div className="mono muted">{detail.session}</div>

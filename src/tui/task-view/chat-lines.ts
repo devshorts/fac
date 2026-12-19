@@ -3,6 +3,7 @@ import type { Tone } from '../text/theme.js';
 
 import { type ChatBlock, toolRunSummary } from '../../views/chat-model.js';
 import { formatToolDuration } from '../../views/duration-label.js';
+import { dayBreaks, formatClock } from '../../views/timestamp-labels.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
 import { terminalText } from '../text/terminal-text.js';
@@ -23,11 +24,6 @@ const SPEAKER_WIDTH = 12;
 const SPEAKER_COLUMN = SPEAKER_WIDTH + 1;
 const NARROW_BELOW = CHAT_TEXT_COLUMN + 10;
 const MIN_DASHES = 3;
-
-/** `HH:MM` of an ISO timestamp (UTC, as stored). */
-export function formatClock(at: string): string {
-  return at.slice(11, 16);
-}
 
 function speakerSpan(name: string, tone: Tone): Span {
   return span(name.slice(0, SPEAKER_WIDTH).padEnd(SPEAKER_WIDTH), tone);
@@ -99,7 +95,18 @@ function blockLines(block: ChatBlock, options: ChatLinesOptions): StyledLine[] {
   }
 }
 
-/** Every returned line is at most `options.width` columns. */
+function dayLine(day: string, width: number): StyledLine {
+  return { spans: clipSpans([span(day, 'dim')], width) };
+}
+
+/** Every returned line is at most `options.width` columns. A dim date line starts each day. */
 export function chatLines(blocks: readonly ChatBlock[], options: ChatLinesOptions): StyledLine[] {
-  return blocks.flatMap(block => blockLines(block, options));
+  const days = dayBreaks(blocks, block => ('at' in block ? block.at : undefined));
+
+  return blocks.flatMap((block, index) => {
+    const day = days[index];
+    const lines = blockLines(block, options);
+
+    return day === undefined ? lines : [dayLine(day, options.width), ...lines];
+  });
 }

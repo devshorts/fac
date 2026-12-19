@@ -236,7 +236,7 @@ export class FactoryApp implements FactoryAppApi {
       git,
       launcher,
       store: new FileTaskStore(paths, env),
-      shell: new LoggedShellRunner(launcher),
+      shell: new LoggedShellRunner(launcher, env),
       runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH, ollamaUrl: config.workflow.ollamaUrl }),
       pullRequests: new GhPullRequestService({ launcher, git }),
       branchChecks: new GhBranchChecks({ launcher }),

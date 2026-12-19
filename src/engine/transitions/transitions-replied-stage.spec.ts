@@ -185,7 +185,7 @@ describe('answers sent to a gate', () => {
   });
 
   it('move the task past the gate once a path hold on the revision is approved', () => {
-    const pathHold: StageResult = { kind: 'path-hold', files: ['a.sql'], contents: { 'a.sql': 'a.sql@1' } };
+    const pathHold: StageResult = { kind: 'path-hold', contents: { 'a.sql': 'a.sql@1' } };
     const approve: InboxEvent = { type: 'approve', stage: 'review', at: AT };
 
     const approved = after(waitingAtReview(), ANSWERS, pathHold, approve);

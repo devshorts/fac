@@ -22,7 +22,7 @@ const workflow = EngineFixtures.workflow({
 function hold(task: TaskState, ...files: string[]): TaskState {
   const contents = Object.fromEntries(files.map(file => [file, `${file}@1`]));
 
-  return applyStageResult({ task, workflow, result: { kind: 'path-hold', files, contents }, now: FIXTURE_NOW });
+  return applyStageResult({ task, workflow, result: { kind: 'path-hold', contents }, now: FIXTURE_NOW });
 }
 
 function after(task: TaskState, event: InboxEvent): { task: TaskState; effect: InboxEffect } {
@@ -49,10 +49,16 @@ describe('a path hold', () => {
       ...task,
       status: 'awaiting_gate',
       gateHeldByFac: true,
-      pathHold: { files: ['a.sql', 'b.sql'], contents: { 'a.sql': 'a.sql@1', 'b.sql': 'b.sql@1' } },
+      pathHold: { contents: { 'a.sql': 'a.sql@1', 'b.sql': 'b.sql@1' } },
       note: 'Changes files that need a human: a.sql, b.sql. Approve to go on with "merge", or reply to send it back to "build"',
       updatedAt: FIXTURE_NOW,
     });
+  });
+
+  it('lists the held files sorted in the note', () => {
+    expect(hold(merging(), 'b.sql', 'a.sql').note).toBe(
+      'Changes files that need a human: a.sql, b.sql. Approve to go on with "merge", or reply to send it back to "build"'
+    );
   });
 
   it('offers no reply at a stage without onFail', () => {
@@ -86,18 +92,6 @@ describe('approving a path hold', () => {
       'b.sql': 'b.sql@0',
       'c.sql': 'c.sql@1',
     });
-  });
-
-  it('drops the names approved before contents were recorded', () => {
-    const held = hold(merging({ approvedPaths: ['b.sql'] }), 'a.sql');
-
-    expect(after(held, APPROVE).task).not.toHaveProperty('approvedPaths');
-  });
-
-  it('approves nothing for a hold written before contents were recorded', () => {
-    const held: TaskState = { ...hold(merging(), 'a.sql'), pathHold: { files: ['a.sql'] } };
-
-    expect(after(held, APPROVE).task).toMatchObject({ status: 'ready', approvedFiles: {} });
   });
 
   it('ignores a second approve', () => {

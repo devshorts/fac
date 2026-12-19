@@ -54,14 +54,26 @@ describe('RunRecordSchema', () => {
 });
 
 describe('TaskStateSchema', () => {
-  it('parses a path hold and approved names written before contents were recorded', () => {
-    const task = EngineFixtures.task({
-      status: 'awaiting_gate',
-      pathHold: { files: ['a.sql'] },
+  it('strips approvedPaths and the file list of a path hold', () => {
+    const task = {
+      ...EngineFixtures.task({ status: 'awaiting_gate' }),
+      pathHold: { files: ['a.sql'], contents: { 'a.sql': 'a.sql@1' } },
       approvedPaths: ['b.sql'],
-    });
+    };
 
-    expect(TaskStateSchema.parse(task)).toEqual(task);
+    const parsed = TaskStateSchema.parse(task);
+
+    expect(parsed.pathHold).toEqual({ contents: { 'a.sql': 'a.sql@1' } });
+    expect(parsed).not.toHaveProperty('approvedPaths');
+  });
+
+  it.each([
+    { name: 'without contents', pathHold: { files: ['a.sql'] } },
+    { name: 'with no files', pathHold: { contents: {} } },
+  ])('rejects a path hold $name', ({ pathHold }) => {
+    const task = { ...EngineFixtures.task({ status: 'awaiting_gate' }), pathHold };
+
+    expect(TaskStateSchema.safeParse(task).success).toBe(false);
   });
 
   it('rejects repliedWithAnswers without repliedStage', () => {

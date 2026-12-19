@@ -280,16 +280,14 @@ const TaskStateFieldsSchema = z.strictObject({
   gateHeldByFac: z.literal(true).optional(),
   /** Awaiting a gate only: the stage's beforeGate command failed or timed out; note ends with its reason. */
   beforeGateFailed: z.literal(true).optional(),
-  /** Awaiting a gate only: changed files that need approval before the stage, which has not run, may start. */
+  /** Awaiting a gate only: file -> ContentId (git/git-service.ts) of each changed file that needs approval before the stage, which has not run, may start. */
   pathHold: z
     .strictObject({
-      files: z.array(z.string().min(1)).min(1),
-      /** File -> ContentId (git/git-service.ts) at the hold; absent in states written before contents were recorded. */
-      contents: z.record(z.string().min(1), z.string().min(1)).optional(),
+      contents: z
+        .record(z.string().min(1), z.string().min(1))
+        .refine(contents => Object.keys(contents).length > 0, 'a path hold needs at least one file'),
     })
     .optional(),
-  /** Deprecated: names approved before contents were recorded; they approve nothing and the next approval drops them. */
-  approvedPaths: z.array(z.string().min(1)).min(1).optional(),
   /** File -> ContentId (git/git-service.ts) a person approved at a path hold; kept for the life of the task. Absent = none. */
   approvedFiles: z.record(z.string().min(1), z.string().min(1)).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
@@ -345,9 +343,31 @@ const TaskStateFieldsSchema = z.strictObject({
   updatedAt: z.string(),
 });
 
-export const TaskStateSchema = TaskStateFieldsSchema.refine(
-  task => task.repliedWithAnswers === undefined || task.repliedStage !== undefined,
-  { message: 'repliedWithAnswers needs repliedStage', path: ['repliedWithAnswers'] }
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Removes keys older fac versions wrote: approvedPaths, and pathHold.files (the keys of pathHold.contents). */
+function withoutRetiredFields(raw: unknown): unknown {
+  if (!isPlainObject(raw)) {
+    return raw;
+  }
+  const { approvedPaths: _approvedPaths, ...rest } = raw;
+
+  if (!isPlainObject(rest.pathHold)) {
+    return rest;
+  }
+  const { files: _files, ...pathHold } = rest.pathHold;
+
+  return { ...rest, pathHold };
+}
+
+export const TaskStateSchema = z.preprocess(
+  withoutRetiredFields,
+  TaskStateFieldsSchema.refine(task => task.repliedWithAnswers === undefined || task.repliedStage !== undefined, {
+    message: 'repliedWithAnswers needs repliedStage',
+    path: ['repliedWithAnswers'],
+  })
 );
 export type TaskState = z.infer<typeof TaskStateSchema>;
 

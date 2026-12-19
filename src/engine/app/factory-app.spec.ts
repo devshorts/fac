@@ -503,7 +503,11 @@ describe('FactoryApp.reply at a path hold', () => {
   it('refuses when the held stage has no onFail, because nothing would act on the text', () => {
     const h = harness();
     const task = h.newTask();
-    setState(h, task.id, { status: 'awaiting_gate', pathHold: { files: ['migrations/001.sql'] } });
+
+    setState(h, task.id, {
+      status: 'awaiting_gate',
+      pathHold: { contents: { 'migrations/001.sql': 'migrations/001.sql@1' } },
+    });
 
     expect(() => {
       h.app.reply(task.id, 'Drop the migration.', 'cli');

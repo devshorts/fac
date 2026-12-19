@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { anyString } from '../../testing/asymmetric-matchers.js';
 import { RiskGateFixture } from '../../testing/risk-gate-fixture.js';
 
 const MIGRATION = { 'migrations/001.sql': 'create table a;\n' };
@@ -72,7 +73,7 @@ describe('TaskDriver at a gateByRisk stage', () => {
     expect(held).toMatchObject({
       status: 'awaiting_gate',
       stage: 'merge',
-      pathHold: { files: ['migrations/001.sql'] },
+      pathHold: { contents: { 'migrations/001.sql': anyString() } },
     });
 
     expect(fixture.mergeCount()).toBe(0);

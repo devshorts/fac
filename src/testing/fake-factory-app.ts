@@ -72,7 +72,7 @@ export interface TaskViewOptions {
   /** Each list defaults to []. */
   ended?: Partial<EndedDependencies>;
   stageHold?: StageHold;
-  pathHold?: { files: string[]; contents?: Record<string, string> };
+  pathHold?: { contents: Record<string, string> };
   heldSince?: string;
   parent?: string;
   ticket?: TicketRef;

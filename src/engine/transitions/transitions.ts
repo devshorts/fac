@@ -366,8 +366,9 @@ function applyBlocked(task: TaskState, result: Extract<StageResult, { kind: 'blo
 function holdForPaths(
   task: TaskState,
   workflow: Workflow,
-  { files, contents }: Extract<StageResult, { kind: 'path-hold' }>
+  { contents }: Extract<StageResult, { kind: 'path-hold' }>
 ): TaskState {
+  const files = Object.keys(contents).toSorted();
   const onFail = loopTarget(requireStage(workflow, task.stage))?.onFail;
   const reply = onFail === undefined ? '' : `, or reply to send it back to "${onFail}"`;
   const note = `Changes files that need a human: ${files.join(', ')}. Approve to go on with "${task.stage}"${reply}`;
@@ -377,7 +378,7 @@ function holdForPaths(
     ...replyOf(task),
     status: 'awaiting_gate',
     gateHeldByFac: true,
-    pathHold: { files, contents },
+    pathHold: { contents },
     note,
   };
 }
@@ -605,8 +606,8 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
 }
 
 /** The stage has not run, so the task stays there and the driver checks its files once more. */
-function approvePaths(task: TaskState, contents: Readonly<Record<string, ContentId>> = {}): TaskState {
-  const { note: _note, approvedPaths: _names, ...rest } = withoutGateMarkers(task);
+function approvePaths(task: TaskState, contents: Readonly<Record<string, ContentId>>): TaskState {
+  const { note: _note, ...rest } = withoutGateMarkers(task);
 
   return { ...rest, ...replyOf(task), status: 'ready', approvedFiles: { ...task.approvedFiles, ...contents } };
 }

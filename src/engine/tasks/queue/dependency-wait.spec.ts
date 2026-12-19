@@ -178,12 +178,12 @@ describe('the wait ahead of a task', () => {
     { name: 'at the gate of the last one', task: taskAt('serve', 'awaiting_gate'), next: undefined },
     {
       name: 'held by path rules before the last one',
-      task: { ...taskAt('serve', 'awaiting_gate'), pathHold: { files: ['a.sql'] } },
+      task: { ...taskAt('serve', 'awaiting_gate'), pathHold: { contents: { 'a.sql': 'a.sql@1' } } },
       next: 'serve',
     },
     {
       name: 'held by path rules there after an earlier run of it',
-      task: { ...taskAt('serve', 'awaiting_gate', 'command'), pathHold: { files: ['a.sql'] } },
+      task: { ...taskAt('serve', 'awaiting_gate', 'command'), pathHold: { contents: { 'a.sql': 'a.sql@1' } } },
       next: 'serve',
     },
     { name: 'a later stage', task: taskAt('wash', 'ready'), next: undefined },

@@ -143,7 +143,7 @@ export class StageExecutor {
       }
       const unapproved = enforcesPathRules(stage) ? await this.pathRules.unapproved(task) : {};
       if (Object.keys(unapproved).length > 0) {
-        return { kind: 'path-hold', files: Object.keys(unapproved).toSorted(), contents: unapproved };
+        return { kind: 'path-hold', contents: unapproved };
       }
       if (isPersonaStage(stage) || isPersonaGroupStage(stage)) {
         request.record.update(deliverHeldFeedback);

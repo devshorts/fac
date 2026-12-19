@@ -102,6 +102,26 @@ createdAt: 2026-12-15T01:52:50.849Z
 updatedAt: 2026-12-15T02:13:45.004Z
 `;
 
+const PATH_HOLD_STATE_YAML = `id: T-004
+title: Change the schema
+branch: factory/T-004-change-the-schema
+worktree: .factory/worktrees/T-004
+baseRef: dd1d01bcb7d85827c61e1d51870f5fe0b9b71d47
+stage: build
+status: awaiting_gate
+pathHold:
+  files:
+    - a.sql
+  contents:
+    a.sql: a.sql@1
+approvedPaths:
+  - b.sql
+inboxCursor: 0
+runs: []
+createdAt: 2026-12-15T01:52:50.849Z
+updatedAt: 2026-12-15T02:13:45.004Z
+`;
+
 function deadPid(): number {
   return spawnSync('true').pid;
 }
@@ -198,6 +218,20 @@ describe('FileTaskStore', () => {
       store.init(state);
 
       expect(store.load(id)).toEqual(state);
+    });
+
+    it('drops approvedPaths and the path-hold file list written by older versions', () => {
+      fs.mkdirSync(paths.taskDir('T-004'), { recursive: true });
+      fs.writeFileSync(paths.stateFile('T-004'), PATH_HOLD_STATE_YAML);
+
+      const loaded = store.load('T-004');
+      store.save(loaded);
+
+      expect(loaded).not.toHaveProperty('approvedPaths');
+      expect(loaded.pathHold).toEqual({ contents: { 'a.sql': 'a.sql@1' } });
+      const written = fs.readFileSync(paths.stateFile('T-004'), 'utf8');
+      expect(written).not.toContain('approvedPaths');
+      expect(written).not.toContain('files:');
     });
 
     it('loads a pre-queue state.yaml with no dependencies and no hold', () => {

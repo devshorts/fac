@@ -68,7 +68,7 @@ export type StageResult =
    * The stage did not run: the task changes these files, and no person approved their current content
    * (engine/driver/checks/path-rule-check.ts). contents has one entry per file.
    */
-  | { kind: 'path-hold'; files: string[]; contents: Readonly<Record<string, ContentId>> }
+  | { kind: 'path-hold'; contents: Readonly<Record<string, ContentId>> } // one entry per held file
   /** The stage did not run; stageSkipReason (engine/workflow/stage-skip.ts) says why. */
   | { kind: 'skipped' };
 
@@ -109,8 +109,8 @@ export type StageResult =
  *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
  *   the same line, after ". ".
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
- * path-hold -> awaiting_gate at the same stage, pathHold = { files }, gateHeldByFac, note `Changes files that need a human:
- *   <files joined by ", ">. Approve to go on with "<stage>"`, plus `, or reply to send it back to "<onFail>"` when the
+ * path-hold -> awaiting_gate at the same stage, pathHold = { contents }, gateHeldByFac, note `Changes files that need a human:
+ *   <sorted keys of contents joined by ", ">. Approve to go on with "<stage>"`, plus `, or reply to send it back to "<onFail>"` when the
  *   stage has one; every counter, lastFailure, pendingFeedback, repliedStage and repliedWithAnswers are unchanged.
  * pass or skipped that moves to the next stage -> keeps conflictFix while that stage comes before conflictFix.stage,
  *   else removes it.
@@ -157,7 +157,7 @@ export type InboxEffect =
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate, but pendingFeedback
  *   (messages held at the gate) stays for the next agent run; else ignored.
  * approve(stage) with pathHold: if awaiting_gate and stage === task.stage -> ready at the same stage, approvedFiles gains
- *   pathHold.contents, approvedPaths, note, pathHold and gateHeldByFac removed, repliedStage and repliedWithAnswers kept;
+ *   pathHold.contents, note, pathHold and gateHeldByFac removed, repliedStage and repliedWithAnswers kept;
  *   the driver checks the branch again before the stage runs.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
  *   pendingFeedback, heldFeedback, gateHeldByFac, pathHold, beforeGateFailed and repliedStage dropped; else ignored.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { anyString } from '../../../testing/asymmetric-matchers.js';
 import { type BuilderChange, PathRulesFixture } from '../../../testing/path-rules-fixture.js';
 
 const MIGRATION = { 'migrations/001.sql': 'create table a;\n' };
@@ -16,7 +17,7 @@ describe('TaskDriver before a stage that enforces path rules', () => {
 
     const held = await fixture.drive();
 
-    expect(held).toMatchObject({ ...HELD, pathHold: { files: ['migrations/001.sql'] } });
+    expect(held).toMatchObject({ ...HELD, pathHold: { contents: { 'migrations/001.sql': anyString() } } });
     expect(held.note).toContain('Changes files that need a human: migrations/001.sql.');
     expect(held.runs.map(run => run.stage)).toEqual(['build', 'ci']);
     expect(fixture.mergeCount()).toBe(0);
@@ -68,7 +69,10 @@ describe('TaskDriver before a stage that enforces path rules', () => {
     const fixture = new PathRulesFixture({ needsHuman: RULES, files: { 'migrations/000.sql': 'create table z;\n' } });
     fixture.build(change);
 
-    expect(await fixture.drive()).toMatchObject({ ...HELD, pathHold: { files: ['migrations/000.sql'] } });
+    expect(await fixture.drive()).toMatchObject({
+      ...HELD,
+      pathHold: { contents: { 'migrations/000.sql': anyString() } },
+    });
   });
 });
 
@@ -85,7 +89,11 @@ describe('TaskDriver when the branch changes after the approval', () => {
     fixture.approve();
     const held = await fixture.drive();
 
-    expect(held).toMatchObject({ ...HELD, pathHold: { files: ['.github/workflows/ci.yml'] } });
+    expect(held).toMatchObject({
+      ...HELD,
+      pathHold: { contents: { '.github/workflows/ci.yml': anyString() } },
+    });
+
     expect(held.note).not.toContain('migrations/001.sql');
     expect(fixture.mergeCount()).toBe(0);
 
@@ -118,7 +126,7 @@ describe('TaskDriver when the branch changes after the approval', () => {
     fixture.approve();
     const held = await fixture.drive();
 
-    expect(held).toMatchObject({ ...HELD, pathHold: { files: ['migrations/000.sql'] } });
+    expect(held).toMatchObject({ ...HELD, pathHold: { contents: { 'migrations/000.sql': anyString() } } });
     expect(fixture.mergeCount()).toBe(0);
   });
 
@@ -139,24 +147,6 @@ describe('TaskDriver when the branch changes after the approval', () => {
     expect(done).toMatchObject({ status: 'done', approvedFiles: { 'migrations/001.sql': secondApproval } });
     expect(secondApproval).not.toBe(firstApproval);
     expect(fixture.mergeCount()).toBe(1);
-  });
-
-  it('holds a task approved before contents were recorded', async () => {
-    const fixture = new PathRulesFixture({ needsHuman: RULES });
-    fixture.build({ files: MIGRATION });
-    await fixture.drive();
-    const { pathHold: _hold, note: _note, gateHeldByFac: _byFac, ...approved } = fixture.h.task(fixture.taskId);
-    fixture.h.store.save({ ...approved, status: 'ready', approvedPaths: ['migrations/001.sql'] });
-
-    const held = await fixture.drive();
-
-    expect(held).toMatchObject({ ...HELD, pathHold: { files: ['migrations/001.sql'] } });
-
-    fixture.approve();
-    const done = await fixture.drive();
-
-    expect(done.status).toBe('done');
-    expect(done.approvedPaths).toBeUndefined();
   });
 
   it('merges when the next fix changes only files no rule matches', async () => {
@@ -192,7 +182,10 @@ describe('TaskDriver reading path rules', () => {
     const fixture = new PathRulesFixture({ needsHuman: ['migrations/**'] });
     fixture.build({ files: { ...fixture.workflowFile([]), ...MIGRATION } });
 
-    expect(await fixture.drive()).toMatchObject({ ...HELD, pathHold: { files: ['migrations/001.sql'] } });
+    expect(await fixture.drive()).toMatchObject({
+      ...HELD,
+      pathHold: { contents: { 'migrations/001.sql': anyString() } },
+    });
   });
 
   it('applies rules that only origin has', async () => {

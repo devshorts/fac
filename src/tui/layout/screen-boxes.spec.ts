@@ -73,17 +73,17 @@ describe('the default dashboard', () => {
 
   it.each([
     { ratio: undefined, rows: 24, list: 8 },
-    { ratio: undefined, rows: 40, list: 15 },
-    { ratio: undefined, rows: 60, list: 23 },
+    { ratio: undefined, rows: 40, list: 14 },
+    { ratio: undefined, rows: 60, list: 22 },
     { ratio: 0.1, rows: 40, list: 4 },
     { ratio: 0.3, rows: 40, list: 11 },
-    { ratio: 0.5, rows: 40, list: 19 },
-    { ratio: 0.95, rows: 40, list: 27 },
+    { ratio: 0.5, rows: 40, list: 18 },
+    { ratio: 0.95, rows: 40, list: 26 },
   ])('gives the list $list rows of $rows with a ratio of $ratio', ({ ratio, rows, list }) => {
     const boxes = dashboardBoxes(withDashboard(column(LIST, DETAIL, { ratio })), { columns: 120, rows });
 
     expect(boxOf(boxes, 'task-list')).toEqual({ x: 0, y: 0, width: 120, height: list });
-    expect(boxOf(boxes, 'task-detail')).toEqual({ x: 0, y: list, width: 120, height: rows - 3 - list });
+    expect(boxOf(boxes, 'task-detail')).toEqual({ x: 0, y: list, width: 120, height: rows - 4 - list });
   });
 });
 
@@ -95,8 +95,8 @@ describe('a split', () => {
   ])("keeps each widget's minimum when the panes are swapped, ratio $ratio", ({ ratio, detail, list }) => {
     const boxes = dashboardBoxes(withDashboard(row(DETAIL, LIST, { ratio })), { columns: 160, rows: 40 });
 
-    expect(boxOf(boxes, 'task-detail')).toEqual({ x: 0, y: 0, width: detail, height: 37 });
-    expect(boxOf(boxes, 'task-list')).toEqual({ x: detail, y: 0, width: list, height: 37 });
+    expect(boxOf(boxes, 'task-detail')).toEqual({ x: 0, y: 0, width: detail, height: 36 });
+    expect(boxOf(boxes, 'task-list')).toEqual({ x: detail, y: 0, width: list, height: 36 });
   });
 
   it.each([
@@ -237,8 +237,8 @@ describe('screenBoxes', () => {
         split: 'dashboard',
         direction: 'column',
         tab: undefined,
-        box: { x: 0, y: 18, width: 80, height: 2 },
-        range: { total: 37, first: 19, minFirst: 4, minSecond: 10 },
+        box: { x: 0, y: 17, width: 80, height: 2 },
+        range: { total: 36, first: 18, minFirst: 4, minSecond: 10 },
       },
     ]);
   });
@@ -251,14 +251,14 @@ describe('screenBoxes', () => {
         split: 'dashboard',
         direction: 'row',
         tab: undefined,
-        box: { x: 79, y: 0, width: 2, height: 37 },
+        box: { x: 79, y: 0, width: 2, height: 36 },
         range: { total: 160, first: 80, minFirst: 40, minSecond: 30 },
       },
     ]);
   });
 
   it('has no divider when one of the panes is empty', () => {
-    const boxes = dashboardBoxes(withDashboard(column(LIST, DETAIL)), { columns: 80, rows: 4 });
+    const boxes = dashboardBoxes(withDashboard(column(LIST, DETAIL)), { columns: 80, rows: 5 });
 
     expect(boxes.panes.map(found => found.box.height)).toEqual([0, 1]);
     expect(boxes.dividers).toEqual([]);

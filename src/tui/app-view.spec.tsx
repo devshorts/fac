@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
@@ -572,5 +575,50 @@ describe('web dashboard line', () => {
     await h.press(KEYS.enter);
 
     expect(h.frame()).not.toContain('Web dashboard');
+  });
+});
+
+describe('repo line', () => {
+  /** The row above the web dashboard line. */
+  function repoRow(h: TuiHarness): string {
+    return h.frame().split('\n').at(-4) ?? '';
+  }
+
+  it('names the repo root above the web dashboard line', async () => {
+    const h = harness([taskView('T-001', { status: 'ready' })], { columns: 200 });
+    await h.start();
+
+    expect(repoRow(h).trimEnd()).toBe(`Repo: ${h.app.paths.repoRoot}`);
+    expect(rows(h).at(-3)).toMatch(/^Web dashboard:/);
+  });
+
+  it('shows the home directory as ~', async () => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'ready' })], {
+      appProps: { home: fs.realpathSync(os.tmpdir()) },
+    });
+
+    harnesses.push(h);
+    await h.start();
+
+    expect(repoRow(h).trimEnd()).toBe(`Repo: ~/${path.basename(h.app.paths.repoRoot)}`);
+  });
+
+  it('clips a long path in a narrow terminal', async () => {
+    const h = harness([taskView('T-001', { status: 'ready' })], { columns: 20, rows: 24 });
+    await h.start();
+
+    expect(repoRow(h).length).toBeLessThanOrEqual(20);
+    expect(repoRow(h).trimEnd().length).toBeLessThanOrEqual(19);
+    expect(repoRow(h)).toMatch(/^Repo: /);
+    expect(rows(h)).toHaveLength(24);
+  });
+
+  it('stays off the task view', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).not.toContain('Repo: ');
   });
 });

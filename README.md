@@ -96,8 +96,9 @@ approvals, splits, pauses, stops, cancels, resumes and tasks ended as done, each
 every task's decisions, newest first. A Claude session passes `--source skill` to `fac approve`, `fac split`, `fac reply`,
 `fac answer` and `fac done`; from your terminal they record `cli`, and the dashboard records `tui`.
 
+The line under the terminal dashboard's panes names the repo fac runs on, so several fac sessions are told apart.
 `fac web` opens a live, read-only dashboard of every task in the browser. While it runs, the terminal dashboard links to
-its URL on the line under the panes; otherwise that line names the command. In a task's stage times, hover or focus a
+its URL on the line below the repo line; otherwise that line names the command. In a task's stage times, hover or focus a
 segment to read what that run did and why it ran, or a dotted time to read why the stage was skipped.
 
 `fac help` lists every command; `fac help <command>` shows its options and examples.

@@ -17,10 +17,10 @@ import {
 import { FileUiPreferences } from './ui-preferences.js';
 
 const SIZE: TerminalSize = { columns: 160, rows: 40 };
-/** Rows the panes share: 40 without the web line, the status row and the footer. */
-const BODY_ROWS = 37;
-/** The list's bottom border row with the default split: round(37 * 0.4) - 1. */
-const DEFAULT_BORDER = 14;
+/** Rows the panes share: 40 without the repo line, the web line, the status row and the footer. */
+const BODY_ROWS = 36;
+/** The list's bottom border row with the default split: round(36 * 0.4) - 1. */
+const DEFAULT_BORDER = 13;
 const BORDER_COLUMN = 5;
 const VIEWS: readonly TaskView[] = [taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'paused' })];
 
@@ -225,7 +225,7 @@ describe('split on resize', () => {
 
     await h.resize({ columns: 160, rows: 60 });
 
-    expect(listBorder(h)).toBe(Math.round((57 * 20) / BODY_ROWS) - 1);
+    expect(listBorder(h)).toBe(Math.round((56 * 20) / BODY_ROWS) - 1);
   });
 
   it('lets go of the divider when the terminal gets too short for the detail', async () => {

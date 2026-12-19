@@ -170,6 +170,8 @@ export interface TuiAppProps {
   readonly startedFromQueue?: readonly string[];
   /** URL of the live `fac web` server, read on every poll; undefined when none runs. */
   readonly dashboardUrl: () => string | undefined;
+  /** Home directory, shown as ~ in the repo path; undefined shows the path in full. */
+  readonly home?: string;
   /** Where the dashboard split ratio is loaded from and saved to; defaults to a store that keeps nothing. */
   readonly preferences?: UiPreferencesStore;
   /** Where the layout of the dashboard and the task view comes from, read on every poll; defaults to DEFAULT_LAYOUT_SOURCE. */
@@ -310,6 +312,7 @@ export function App({
   mouse = SILENT_MOUSE,
   startedFromQueue = [],
   dashboardUrl,
+  home,
   preferences = UNSAVED_UI_PREFERENCES,
   layouts = DEFAULT_LAYOUT_SOURCE,
   layoutAgent,
@@ -1608,6 +1611,8 @@ export function App({
         layout={dashboard.layout}
         dividerActive={arranged.dragging}
         webUrl={webUrl}
+        repoRoot={app.paths.repoRoot}
+        home={home}
       />
     );
   };

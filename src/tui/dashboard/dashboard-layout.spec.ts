@@ -38,21 +38,21 @@ describe('dashboardLayout', () => {
   });
 
   it.each([
-    { name: 'two fifths of the body', runningLines: 0, list: 15 },
+    { name: 'two fifths of the body', runningLines: 0, list: 14 },
     { name: 'the running tasks when they need more', runningLines: 18, list: 21 },
-    { name: 'no row of the detail minimum', runningLines: 50, list: 37 - DASHBOARD_DETAIL_MIN_ROWS },
+    { name: 'no row of the detail minimum', runningLines: 50, list: 36 - DASHBOARD_DETAIL_MIN_ROWS },
   ])('gives the list $name', ({ runningLines, list }) => {
     const layout = dashboardLayout({ columns: 120, rows: 40 }, { runningLines });
 
     expect(layout.list.height).toBe(list);
-    expect(layout.detail.height).toBe(37 - list);
+    expect(layout.detail.height).toBe(36 - list);
   });
 
   it.each([
-    { name: 'follows the ratio', ratio: 0.5, runningLines: 0, list: 19 },
+    { name: 'follows the ratio', ratio: 0.5, runningLines: 0, list: 18 },
     { name: 'keeps the list minimum', ratio: 0.01, runningLines: 0, list: DASHBOARD_LIST_MIN_ROWS },
     { name: 'keeps the running tasks in the list', ratio: 0.01, runningLines: 6, list: 9 },
-    { name: 'keeps the detail minimum', ratio: 0.95, runningLines: 0, list: 37 - DASHBOARD_DETAIL_MIN_ROWS },
+    { name: 'keeps the detail minimum', ratio: 0.95, runningLines: 0, list: 36 - DASHBOARD_DETAIL_MIN_ROWS },
   ])('$name at a ratio of $ratio', ({ ratio, runningLines, list }) => {
     const layout = dashboardOf(column(LIST, DETAIL, { ratio }));
 
@@ -74,7 +74,7 @@ describe('dashboardLayout', () => {
   it('puts the divider on the two border rows where the list meets the detail', () => {
     const { divider } = dashboardLayout({ columns: 120, rows: 40 });
 
-    expect(divider?.box).toEqual({ x: 0, y: 14, width: 120, height: 2 });
+    expect(divider?.box).toEqual({ x: 0, y: 13, width: 120, height: 2 });
   });
 
   it.each([
@@ -84,12 +84,12 @@ describe('dashboardLayout', () => {
       expected: {
         arrangement: 'row',
         listFirst: true,
-        list: { x: 0, y: 0, width: 72, height: 37 },
-        detail: { x: 72, y: 0, width: 88, height: 37 },
-        listRows: 34,
+        list: { x: 0, y: 0, width: 72, height: 36 },
+        detail: { x: 72, y: 0, width: 88, height: 36 },
+        listRows: 33,
         listWidth: 68,
         detailWidth: 84,
-        detailRows: 35,
+        detailRows: 34,
       },
     },
     {
@@ -98,12 +98,12 @@ describe('dashboardLayout', () => {
       expected: {
         arrangement: 'row',
         listFirst: false,
-        list: { x: 88, y: 0, width: 72, height: 37 },
-        detail: { x: 0, y: 0, width: 88, height: 37 },
-        listRows: 34,
+        list: { x: 88, y: 0, width: 72, height: 36 },
+        detail: { x: 0, y: 0, width: 88, height: 36 },
+        listRows: 33,
         listWidth: 68,
         detailWidth: 84,
-        detailRows: 35,
+        detailRows: 34,
       },
     },
     {
@@ -112,9 +112,9 @@ describe('dashboardLayout', () => {
       expected: {
         arrangement: 'column',
         listFirst: false,
-        list: { x: 0, y: 22, width: 160, height: 15 },
+        list: { x: 0, y: 22, width: 160, height: 14 },
         detail: { x: 0, y: 0, width: 160, height: 22 },
-        listRows: 12,
+        listRows: 11,
         listWidth: 156,
         detailWidth: 156,
         detailRows: 20,
@@ -128,8 +128,8 @@ describe('dashboardLayout', () => {
 
   it.each([
     { dashboard: column(LIST, DETAIL), columns: 160, rows: 23, arrangement: 'list-only', rowsForDetail: 24 },
-    { dashboard: row(DETAIL, LIST), columns: 160, rows: 12, arrangement: 'list-only', rowsForDetail: 13 },
-    { dashboard: row(DETAIL, LIST), columns: 160, rows: 13, arrangement: 'row', rowsForDetail: 13 },
+    { dashboard: row(DETAIL, LIST), columns: 160, rows: 13, arrangement: 'list-only', rowsForDetail: 14 },
+    { dashboard: row(DETAIL, LIST), columns: 160, rows: 14, arrangement: 'row', rowsForDetail: 14 },
     { dashboard: row(DETAIL, LIST), columns: 69, rows: 23, arrangement: 'list-only', rowsForDetail: 24 },
   ])(
     'shows only the list when the detail does not fit: $dashboard.direction at $columns x $rows is $arrangement',
@@ -145,14 +145,14 @@ describe('dashboardLayout', () => {
 
     expect(layout).toMatchObject({ arrangement: 'column', rowsForDetail: 24 });
     expect(layout.list.height).toBe(8);
-    expect(layout.detail).toMatchObject({ y: 8, height: 12 });
+    expect(layout.detail).toMatchObject({ y: 8, height: 11 });
   });
 
   it('takes reserved rows from the list when only the list shows', () => {
     const layout = dashboardLayout({ columns: 80, rows: 23 }, { reservedRows: 1 });
 
     expect(layout.arrangement).toBe('list-only');
-    expect(layout.list.height).toBe(19);
+    expect(layout.list.height).toBe(18);
     expect(layout.detail.height).toBe(0);
   });
 

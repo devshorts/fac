@@ -106,7 +106,8 @@ function createContext(cwd: string): CliContext {
   const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
   const { childEnvironment, editor, linearApiKey, xdgConfigHome } = cliEnvironment();
   const linkOpener = systemLinkOpener(process.platform, childEnvironment);
-  const userConfig = UserConfigPaths.resolve({ xdgConfigHome, home: os.homedir() });
+  const home = os.homedir();
+  const userConfig = UserConfigPaths.resolve({ xdgConfigHome, home });
 
   return {
     io,
@@ -130,6 +131,7 @@ function createContext(cwd: string): CliContext {
         ...launch,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
         userConfig,
+        home,
       }),
     runInteractive,
     // LANGUAGE keeps git's messages in English for classifyGitFailure; LC_ALL would also change what hooks see.

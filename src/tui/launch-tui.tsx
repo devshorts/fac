@@ -32,6 +32,8 @@ export interface TuiOptions extends TuiLaunch {
   readonly dashboardUrl: () => string | undefined;
   /** Where the layout and the divider are saved, outside any repo. */
   readonly userConfig: UserConfigPaths;
+  /** Home directory, shown as ~ in paths. */
+  readonly home: string;
 }
 
 export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promise<void> {
@@ -51,6 +53,7 @@ export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promis
         mouse={mouse}
         startedFromQueue={options.startedFromQueue}
         dashboardUrl={options.dashboardUrl}
+        home={options.home}
         preferences={new FileUiPreferences(options.userConfig.uiPreferencesFile)}
         layouts={layouts}
         layoutChanges={layoutChanges}

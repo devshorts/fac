@@ -16,8 +16,8 @@ export type HeaderRows = 2 | 3;
 const TAB_STRIP_ROWS = 2;
 /** Rows below every screen body: status row and footer, one row each. */
 export const STATUS_ROWS = 2;
-/** Rows below the dashboard's panes: the web dashboard line, the status row and the footer. */
-export const DASHBOARD_CHROME_ROWS = STATUS_ROWS + 1;
+/** Rows below the dashboard's panes: the repo line, the web dashboard line, the status row and the footer. */
+export const DASHBOARD_CHROME_ROWS = STATUS_ROWS + 2;
 
 /** Border (2) plus paddingX 1 on both sides. */
 export const BOX_CHROME_COLUMNS = 4;

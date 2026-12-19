@@ -146,7 +146,7 @@ describe('a dashboard drawn from another tree', () => {
 
     await h.press('>');
 
-    expect(h.statusRow()).toContain('Make the terminal at least 13 rows tall to show the detail pane.');
+    expect(h.statusRow()).toContain('Make the terminal at least 14 rows tall to show the detail pane.');
   });
 });
 

@@ -30,7 +30,7 @@ function viewLayout(size: { columns: number; rows: number }): TaskViewLayout {
 
 describe('dashboardBodyRows', () => {
   it.each([
-    { rows: 40, expected: 37 },
+    { rows: 40, expected: 36 },
     { rows: 3, expected: 0 },
     { rows: 0, expected: 0 },
   ])('is $expected in a terminal of $rows rows', ({ rows, expected }) => {

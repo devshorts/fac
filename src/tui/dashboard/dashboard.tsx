@@ -10,6 +10,7 @@ import type { DashboardLayout } from './dashboard-layout.js';
 import type { TaskListContent } from './task-list-content.js';
 
 import { StyledLineText } from '../text/styled-line.js';
+import { repoRootLine } from './repo-root-line.js';
 import { TaskDetail } from './task-detail.js';
 import { TaskList } from './task-list.js';
 import { webDashboardLine } from './web-dashboard-line.js';
@@ -34,14 +35,21 @@ export interface DashboardProps {
   readonly dividerActive: boolean;
   /** URL of the live `fac web` server; undefined when none runs. */
   readonly webUrl: string | undefined;
+  /** The main checkout fac runs on (FactoryPaths.repoRoot). */
+  readonly repoRoot: string;
+  /** Shown as ~ in the repo path; undefined shows it in full. */
+  readonly home: string | undefined;
 }
 
-/** The task list and the detail of the selected task where the layout puts them, then the web dashboard line. */
+/**
+ * The task list and the detail of the selected task where the layout puts them, then the repo line and the web
+ * dashboard line.
+ */
 export function Dashboard(props: DashboardProps) {
   const { content, selected, showAll, search, waitingFor, detailLines, detailWindow, detailTalk, detailFocused } =
     props;
 
-  const { sort, layout, dividerActive, webUrl } = props;
+  const { sort, layout, dividerActive, webUrl, repoRoot, home } = props;
 
   const list = (
     <TaskList
@@ -73,6 +81,9 @@ export function Dashboard(props: DashboardProps) {
     <Box flexDirection="column" flexShrink={0}>
       <Box flexDirection={layout.arrangement === 'row' ? 'row' : 'column'} flexShrink={0}>
         {layout.listFirst ? [list, detail] : [detail, list]}
+      </Box>
+      <Box height={1} width={layout.columns} overflow="hidden" flexShrink={0}>
+        <StyledLineText line={repoRootLine(repoRoot, home, layout.columns)} />
       </Box>
       <Box height={1} width={layout.columns} overflow="hidden" flexShrink={0}>
         <StyledLineText line={webDashboardLine(webUrl, layout.columns)} />

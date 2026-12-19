@@ -354,7 +354,7 @@ describe('dashboardRegions', () => {
 
   it.each([
     { columns: 120, rows: 40, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 100, y: 20 } },
-    { columns: 80, rows: 24, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 10, y: 20 } },
+    { columns: 80, rows: 24, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 10, y: 18 } },
   ])(
     'maps each list line to its task and the detail at $columns x $rows',
     ({ columns, rows, rowPoint, detailPoint }) => {
@@ -398,10 +398,10 @@ describe('dashboardRegions', () => {
       foldColumn: undefined,
     });
 
-    expect(hitTest(regions, { x: 0, y: 14 })).toEqual({ kind: 'divider' });
-    expect(hitTest(regions, { x: 119, y: 15 })).toEqual({ kind: 'divider' });
-    expect(hitTest(regions, { x: 3, y: 13 })).toEqual(pane('dashboard-list', 15));
-    expect(hitTest(regions, { x: 3, y: 16 })).toEqual(pane('dashboard-detail'));
+    expect(hitTest(regions, { x: 0, y: 13 })).toEqual({ kind: 'divider' });
+    expect(hitTest(regions, { x: 119, y: 14 })).toEqual({ kind: 'divider' });
+    expect(hitTest(regions, { x: 3, y: 12 })).toEqual(pane('dashboard-list', 14));
+    expect(hitTest(regions, { x: 3, y: 15 })).toEqual(pane('dashboard-detail'));
   });
 
   it('maps the two border columns of panes side by side to the divider', () => {

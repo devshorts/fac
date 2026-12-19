@@ -65,8 +65,8 @@ describe('dashboard layout', () => {
     const tops = topBorderRows(h.frame());
     const bottoms = rows.flatMap((row, index) => (row.includes('╰') ? [index] : []));
 
-    expect(tops).toEqual([0, 15]);
-    expect(bottoms).toEqual([14, 36]);
+    expect(tops).toEqual([0, 14]);
+    expect(bottoms).toEqual([13, 35]);
     expect(tops.map(y => rows[y])).toEqual(tops.map(() => `╭${'─'.repeat(columns - 2)}╮`));
   });
 

@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { Checked } from '../config/zod-issues.js';
+import type { Checked } from '../config/parsing/zod-issues.js';
 import type { GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskStore } from '../tasks/task-store.js';

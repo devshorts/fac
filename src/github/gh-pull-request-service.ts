@@ -1,6 +1,6 @@
 import type { GitService } from '../git/git-service.js';
 
-import { onOneLine } from '../config/one-line.js';
+import { onOneLine } from '../config/parsing/one-line.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { GhCli, type GhCliDeps, type GhResult } from './gh-cli.js';
 import {

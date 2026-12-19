@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { onOneLine } from '../../../config/one-line.js';
-import { type Checked, parseJson } from '../../../config/zod-issues.js';
+import { onOneLine } from '../../../config/parsing/one-line.js';
+import { type Checked, parseJson } from '../../../config/parsing/zod-issues.js';
 
 /** What the layout agent answered. `layout` is unchecked. */
 export type LayoutReply =

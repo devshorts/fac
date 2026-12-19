@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Scope, ScopeStep } from '../../../config/scope-file.js';
+import type { Scope, ScopeStep } from '../../../config/scopes/scope-file.js';
 
 import { SCOPE_FOLDERS, SCOPE_HOOKS } from '../../../testing/scope-fixture.js';
 import { hookRuns, hookStepLabel } from './driver-hook-steps.js';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseJson } from '../config/zod-issues.js';
+import { parseJson } from '../config/parsing/zod-issues.js';
 import {
   creationOrder,
   SPLIT_CONTRACT,

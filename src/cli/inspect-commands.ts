@@ -1,8 +1,6 @@
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
-import { escalationLabel } from '../config/escalation.js';
-import { launchModel } from '../config/low-effort.js';
 import {
   type FactoryConfig,
   isApplyOnboardingStage,
@@ -16,6 +14,8 @@ import {
   personaEntries,
   type Stage,
 } from '../config/schema.js';
+import { escalationLabel } from '../config/stages/escalation.js';
+import { launchModel } from '../config/stages/low-effort.js';
 import { entrySizesLabel } from '../graph/graph-labels.js';
 import { runModelLabel } from '../views/run-model-label.js';
 import { decisionsCommand } from './decisions-command.js';

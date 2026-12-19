@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { parseCheckCommand } from '../config/check-command.js';
-import { type Checked, parseJson } from '../config/zod-issues.js';
+import { type Checked, parseJson } from '../config/parsing/zod-issues.js';
+import { parseCheckCommand } from '../config/stages/check-command.js';
 
 export const ONBOARDER_PERSONA = 'onboarder';
 

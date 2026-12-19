@@ -1,6 +1,6 @@
 import YAML from 'yaml';
 
-import type { ScopeStep } from '../config/scope-file.js';
+import type { ScopeStep } from '../config/scopes/scope-file.js';
 
 /** The folders that specs put scope files in. No production file may name one (architecture.spec.ts). */
 export const SCOPE_FOLDERS = {

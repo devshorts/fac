@@ -14,7 +14,6 @@ import type { TaskRecord } from '../driver-task-record.js';
 import type { PersonaRuns } from '../personas/driver-persona-runs.js';
 import type { StageRequest, StageRun } from './driver-stage-run.js';
 
-import { renderGateNote, usesPrNumber } from '../../../config/gate-note.js';
 import {
   type ApplyOnboardingStage,
   beforeGateOf,
@@ -36,7 +35,8 @@ import {
   type Stage,
   type TrialChecksStage,
 } from '../../../config/schema.js';
-import { scopeStepRules } from '../../../config/scope-file.js';
+import { scopeStepRules } from '../../../config/scopes/scope-file.js';
+import { renderGateNote, usesPrNumber } from '../../../config/stages/gate-note.js';
 import { RunLogReader } from '../../../logs/run-log-reader.js';
 import { CheckTrialRunner } from '../../../onboard/check-trials.js';
 import { OnboardingApplier } from '../../../onboard/onboarding-applier.js';

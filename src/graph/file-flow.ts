@@ -1,3 +1,4 @@
+import { personaForStage } from '../config/personas/stage-persona.js';
 import {
   type Persona,
   personaEntries,
@@ -7,7 +8,6 @@ import {
   type TaskSize,
   type Workflow,
 } from '../config/schema.js';
-import { personaForStage } from '../config/stage-persona.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildWorkflowGraph, type GraphNode, type GraphRunner } from './workflow-graph.js';
 

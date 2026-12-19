@@ -6,10 +6,10 @@ import type { GitService } from '../git/git-service.js';
 import type { ShellRunner } from '../process/process-launcher.js';
 import type { AgentRunner, RunControl, RunOutcome } from '../runners/runner.js';
 
-import { checkCommandOf } from '../config/check-command.js';
-import { launchModel } from '../config/low-effort.js';
+import { personaForStage } from '../config/personas/stage-persona.js';
 import { personaEntries, runLimitsOf, sizeCapOf } from '../config/schema.js';
-import { personaForStage } from '../config/stage-persona.js';
+import { checkCommandOf } from '../config/stages/check-command.js';
+import { launchModel } from '../config/stages/low-effort.js';
 import { RunClock } from '../engine/driver/limits/run-limits.js';
 import { buildCommandEnv } from '../engine/driver/stage/command-env.js';
 import { FactoryError } from '../engine/errors.js';

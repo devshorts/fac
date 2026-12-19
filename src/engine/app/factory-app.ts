@@ -35,11 +35,11 @@ import type {
   TaskView,
 } from '../engine-contracts.js';
 
-import { requireBriefPersona } from '../../config/brief-persona.js';
 import { FactoryConfigError, loadFactoryConfig } from '../../config/loader.js';
-import { onOneLine } from '../../config/one-line.js';
+import { onOneLine } from '../../config/parsing/one-line.js';
+import { requireBriefPersona } from '../../config/personas/brief-persona.js';
 import { loopTarget } from '../../config/schema.js';
-import { scopeStepConfigIssues, scopeStepRules } from '../../config/scope-file.js';
+import { scopeStepConfigIssues, scopeStepRules } from '../../config/scopes/scope-file.js';
 import { pollUntil } from '../../env/poll-until.js';
 import { type RuntimeEnv, systemEnv } from '../../env/runtime-env.js';
 import { systemTimerScheduler } from '../../env/timer-scheduler.js';

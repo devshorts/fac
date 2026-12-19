@@ -1,4 +1,4 @@
-import { issuePath } from '../../config/zod-issues.js';
+import { issuePath } from '../../config/parsing/zod-issues.js';
 import { isJsonObject } from '../../json/json-object.js';
 import { type UiLayout, UiLayoutSchema } from './layout-schema.js';
 import { childPath, nodeFieldPath } from './node-path.js';

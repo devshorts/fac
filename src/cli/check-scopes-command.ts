@@ -2,7 +2,7 @@ import type { ScopeCheckPlan } from '../engine/engine-contracts.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
-import { onOneLine } from '../config/one-line.js';
+import { onOneLine } from '../config/parsing/one-line.js';
 
 export function checkScopesCommand(context: CliContext): CommandSpec {
   return {

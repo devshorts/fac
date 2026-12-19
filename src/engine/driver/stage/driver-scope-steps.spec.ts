@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
-import type { ScopeStep } from '../../../config/scope-file.js';
+import type { ScopeStep } from '../../../config/scopes/scope-file.js';
 import type { TaskState } from '../../../tasks/task-state.js';
 import type { PersonaInput, WorkflowInput } from '../../../testing/temp-repo.js';
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { parseJson } from '../config/zod-issues.js';
+import { parseJson } from '../config/parsing/zod-issues.js';
 import { GhCli, type GhCliDeps } from './gh-cli.js';
 
 const GH_TIMEOUT_MS = 5000;

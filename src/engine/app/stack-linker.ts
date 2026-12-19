@@ -2,7 +2,7 @@ import type { PullRequest, PullRequestService } from '../../github/pull-request-
 import type { TaskState } from '../../tasks/task-state.js';
 import type { TaskStore } from '../../tasks/task-store.js';
 
-import { onOneLine } from '../../config/one-line.js';
+import { onOneLine } from '../../config/parsing/one-line.js';
 import { type StackNeighbour, type StackSectionInput, withStackSection } from '../../github/pr-stack-section.js';
 import { stackChain } from '../../tasks/task-stack.js';
 import { isOpen } from '../../tasks/task-state.js';

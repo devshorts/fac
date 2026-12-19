@@ -3,8 +3,8 @@ import { lexer, type Token } from 'marked';
 import type { ConfiguredWorkflow } from '../config/schema.js';
 import type { StageFailure, TaskState } from '../tasks/task-state.js';
 
+import { personaForStage } from '../config/personas/stage-persona.js';
 import { personaEntries, personaOutputs } from '../config/schema.js';
-import { personaForStage } from '../config/stage-persona.js';
 import { sectionTokens } from '../markdown/section-tokens.js';
 
 export interface FindingsExcerpt {

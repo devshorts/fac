@@ -2,9 +2,8 @@ import type { BriefChatView, EndedDependencies, TaskView } from '../engine/tasks
 import type { ResumeTarget } from '../engine/workflow/resume-target.js';
 import type { Hold, SizeSource, TaskState, TaskStatus } from '../tasks/task-state.js';
 
-import { escalationStep } from '../config/escalation.js';
-import { escalatedLaunch } from '../config/low-effort.js';
-import { onOneLine } from '../config/one-line.js';
+import { onOneLine } from '../config/parsing/one-line.js';
+import { personaForStage } from '../config/personas/stage-persona.js';
 import {
   type ConfiguredWorkflow,
   type EscalationStep,
@@ -13,7 +12,8 @@ import {
   personaEntries,
   type RunnerKind,
 } from '../config/schema.js';
-import { personaForStage } from '../config/stage-persona.js';
+import { escalationStep } from '../config/stages/escalation.js';
+import { escalatedLaunch } from '../config/stages/low-effort.js';
 import { findStage } from '../engine/workflow/stage-lookup.js';
 import { stageFitsSize } from '../engine/workflow/stage-skip.js';
 import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';

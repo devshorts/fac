@@ -1,6 +1,6 @@
 import type { Key } from 'ink';
 
-import type { Checked } from '../config/zod-issues.js';
+import type { Checked } from '../config/parsing/zod-issues.js';
 
 export const KEY_MODIFIERS = ['ctrl', 'alt', 'shift', 'meta'] as const;
 type KeyModifier = (typeof KEY_MODIFIERS)[number];

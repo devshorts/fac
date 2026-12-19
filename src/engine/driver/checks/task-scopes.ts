@@ -13,7 +13,7 @@ import {
   type Scope,
   SCOPE_FILE,
   type ScopeStepRules,
-} from '../../../config/scope-file.js';
+} from '../../../config/scopes/scope-file.js';
 import { resolveRef } from '../../../git/resolve-ref.js';
 import { FactoryError } from '../../errors.js';
 import { taskScopeDiffBases } from './task-diff-bases.js';

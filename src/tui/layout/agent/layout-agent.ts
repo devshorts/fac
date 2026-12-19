@@ -5,7 +5,7 @@ import type { FactoryAppApi, PersonaChat } from '../../../engine/engine-contract
 import type { UserConfigPaths } from '../../../paths/user-config-paths.js';
 import type { LayoutIssue } from '../layout-validation.js';
 
-import { requireLayoutPersona } from '../../../config/layout-persona.js';
+import { requireLayoutPersona } from '../../../config/personas/layout-persona.js';
 import { FactoryError } from '../../../engine/errors.js';
 import { type RuntimeEnv, systemEnv } from '../../../env/runtime-env.js';
 import { FileUiPreferences } from '../../ui-preferences.js';

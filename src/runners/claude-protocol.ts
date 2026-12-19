@@ -2,7 +2,7 @@ import type { JsonObject } from '../json/json-object.js';
 import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
 
-import { parseCheckCommand } from '../config/check-command.js';
+import { parseCheckCommand } from '../config/stages/check-command.js';
 import { FactoryError } from '../engine/errors.js';
 import {
   countField,

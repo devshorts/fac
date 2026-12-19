@@ -1,6 +1,6 @@
 import type { AnsweredQuestion } from './task-state.js';
 
-import { parseJson } from '../config/zod-issues.js';
+import { parseJson } from '../config/parsing/zod-issues.js';
 import { FactoryError } from '../engine/errors.js';
 import {
   GATE_QUESTIONS_FILE,

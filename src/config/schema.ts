@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { CHECK_VAR, checkCommandOf, parseCheckCommand } from './check-command.js';
-import { unknownGateNotePlaceholders } from './gate-note.js';
-import { type PathRules, PathRulesSchema } from './path-rules.js';
+import { CHECK_VAR, checkCommandOf, parseCheckCommand } from './stages/check-command.js';
+import { unknownGateNotePlaceholders } from './stages/gate-note.js';
+import { type PathRules, PathRulesSchema } from './stages/path-rules.js';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -179,7 +179,7 @@ const stageCommon = {
    * a human gate on its way back to the stage that conflicted, because only the fix is new.
    */
   runsAfterConflict: z.boolean().optional(),
-  /** Task note while the task waits at this stage's gate. ${FAC_*} placeholders; see config/gate-note.ts. */
+  /** Task note while the task waits at this stage's gate. ${FAC_*} placeholders; see config/stages/gate-note.ts. */
   gateNote: z
     .string()
     .trim()
@@ -299,9 +299,9 @@ const brainstormFields = {
 /** Which persona runs, and its overrides for this stage. */
 const personaFields = {
   persona: z.string(),
-  /** Replaces persona.reads for this stage; see config/stage-persona.ts. */
+  /** Replaces persona.reads for this stage; see config/personas/stage-persona.ts. */
   reads: z.array(z.string()).optional(),
-  /** Replaces persona.writes for this stage; see config/stage-persona.ts. */
+  /** Replaces persona.writes for this stage; see config/personas/stage-persona.ts. */
   writes: z.array(z.string()).optional(),
   /**
    * The runner and model to move to as the stage's work fails. A failure of a later stage whose onFail names this stage

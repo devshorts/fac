@@ -1,5 +1,5 @@
 import type { HookStage, PersonaGroupStage } from '../../../config/schema.js';
-import type { Scope } from '../../../config/scope-file.js';
+import type { Scope } from '../../../config/scopes/scope-file.js';
 import type { StageResult } from '../../engine-contracts.js';
 import type { DriverLog } from '../driver-log.js';
 import type { StageRun } from './driver-stage-run.js';

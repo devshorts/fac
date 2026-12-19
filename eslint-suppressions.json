@@ -69,12 +69,12 @@
       "count": 1
     }
   },
-  "src/config/default-stage-scripts.spec.ts": {
+  "src/config/shipped/default-stage-scripts.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 7
     }
   },
-  "src/config/gate-note.spec.ts": {
+  "src/config/stages/gate-note.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
@@ -89,7 +89,7 @@
       "count": 4
     }
   },
-  "src/config/stage-persona.spec.ts": {
+  "src/config/personas/stage-persona.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }

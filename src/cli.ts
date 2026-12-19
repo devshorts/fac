@@ -12,7 +12,7 @@ import type { WebHost } from './web/web-host.js';
 import { writeFileUnder } from './cli/file-writer.js';
 import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
-import { lowEffortWarnings } from './config/low-effort.js';
+import { lowEffortWarnings } from './config/stages/low-effort.js';
 import { FactoryApp } from './engine/app/factory-app.js';
 import { FactoryError } from './engine/errors.js';
 import { cliEnvironment } from './env/process.environment.js';

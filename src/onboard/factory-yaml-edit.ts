@@ -2,8 +2,8 @@ import { type Document, isMap, isScalar, type Pair, parseDocument, YAMLMap, YAML
 
 import type { OnboardingProposal } from './onboarding-files.js';
 
+import { firstIssue } from '../config/parsing/zod-issues.js';
 import { WorkflowSchema } from '../config/schema.js';
-import { firstIssue } from '../config/zod-issues.js';
 import { FactoryError } from '../engine/errors.js';
 
 /** factory.yaml has syntax errors or its root is not a map; the person must fix the file. */

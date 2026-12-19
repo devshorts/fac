@@ -1,4 +1,4 @@
-import type { Checked } from '../config/zod-issues.js';
+import type { Checked } from '../config/parsing/zod-issues.js';
 import type { CheckTrials, OnboardingProposal } from '../onboard/onboarding-files.js';
 import type { DraftDiffs, OnboardingReview } from '../onboard/onboarding-review.js';
 

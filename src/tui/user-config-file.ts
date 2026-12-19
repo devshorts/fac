@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { FactoryConfigError } from '../config/loader.js';
-import { readOptionalYaml } from '../config/optional-yaml-file.js';
-import { issuePath } from '../config/zod-issues.js';
+import { readOptionalYaml } from '../config/parsing/optional-yaml-file.js';
+import { issuePath } from '../config/parsing/zod-issues.js';
 import { EDIT_MODES } from './line-editor.js';
 
 const HEADING = 'Invalid user config';

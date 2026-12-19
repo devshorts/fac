@@ -1,14 +1,14 @@
 import path from 'node:path';
 
-import type { PathRules } from '../../../config/path-rules.js';
 import type { Workflow } from '../../../config/schema.js';
+import type { PathRules } from '../../../config/stages/path-rules.js';
 import type { RuntimeEnv } from '../../../env/runtime-env.js';
 import type { ContentId, GitService } from '../../../git/git-service.js';
 import type { FactoryPaths } from '../../../paths/factory-paths.js';
 import type { TaskState } from '../../../tasks/task-state.js';
 
 import { parsePathRules } from '../../../config/loader.js';
-import { pathsNeedingHuman } from '../../../config/path-rules.js';
+import { pathsNeedingHuman } from '../../../config/stages/path-rules.js';
 import { GitError } from '../../../git/git-error.js';
 import { remoteBaseRef } from '../../../git/remote-base-ref.js';
 import { TASK_REMOTE } from '../../../git/task-remote.js';

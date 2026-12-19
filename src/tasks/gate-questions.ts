@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { parseJson } from '../config/parsing/zod-issues.js';
+import { personaForStage } from '../config/personas/stage-persona.js';
 import {
   type ConfiguredWorkflow,
   isPersonaGroupStage,
@@ -8,8 +10,6 @@ import {
   personaOutputs,
   type Stage,
 } from '../config/schema.js';
-import { personaForStage } from '../config/stage-persona.js';
-import { parseJson } from '../config/zod-issues.js';
 import { findStage } from '../engine/workflow/stage-lookup.js';
 import { HttpsUrlSchema } from './task-artifact.js';
 

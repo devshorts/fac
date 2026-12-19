@@ -1,6 +1,6 @@
 import type { TaskStore } from '../../../tasks/task-store.js';
 
-import { parseJson } from '../../../config/zod-issues.js';
+import { parseJson } from '../../../config/parsing/zod-issues.js';
 import { checkDependency, tasksById } from '../../../queue/task-queue.js';
 import { SPLIT_FILE, type SplitProposal, SplitProposalSchema } from '../../../tasks/split-proposal.js';
 import { TaskIdSchema } from '../../../tasks/task-state.js';

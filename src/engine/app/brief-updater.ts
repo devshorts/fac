@@ -1,7 +1,7 @@
 import type { DriverDeps } from '../driver/driver.js';
 import type { FinishedPersonaRun } from '../driver/personas/driver-persona-runs.js';
 
-import { requireBriefPersona } from '../../config/brief-persona.js';
+import { requireBriefPersona } from '../../config/personas/brief-persona.js';
 import {
   BRIEF_CHAT_STAGE,
   type BriefChat,

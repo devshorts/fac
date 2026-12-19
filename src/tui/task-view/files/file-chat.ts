@@ -2,7 +2,7 @@ import type { FactoryAppApi, NewTaskResult } from '../../../engine/engine-contra
 import type { ChangedFile, ChangedHunk } from '../../../git/change-set.js';
 import type { FileChatStatus } from './files-panes.js';
 
-import { onOneLine } from '../../../config/one-line.js';
+import { onOneLine } from '../../../config/parsing/one-line.js';
 import { errorMessage } from '../../../engine/errors.js';
 import { type TaskState, TERMINAL_STATUSES } from '../../../tasks/task-state.js';
 import { contextDetail, fileContextPrefix } from '../../../views/changed-files.js';

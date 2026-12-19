@@ -1,7 +1,6 @@
 import type { ContentId } from '../../git/git-service.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from '../engine-contracts.js';
 
-import { lastEscalation } from '../../config/escalation.js';
 import {
   conflictWaitOf,
   type FixCause,
@@ -11,6 +10,7 @@ import {
   type Stage,
   type Workflow,
 } from '../../config/schema.js';
+import { lastEscalation } from '../../config/stages/escalation.js';
 import {
   type ConflictFix,
   ENDABLE_STATUSES,

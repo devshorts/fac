@@ -6,7 +6,7 @@ import type { OverviewCard } from './overview-card-specs.js';
 import type { RowRange, StageTimelineDrawing } from './stage-timeline-view.js';
 import type { TaskViewModel } from './task-view-model.js';
 
-import { onOneLine } from '../../config/one-line.js';
+import { onOneLine } from '../../config/parsing/one-line.js';
 import { briefLead } from '../../tasks/pr-body-sources.js';
 import { currentWork } from '../../views/current-work.js';
 import { formatDuration } from '../../views/duration-label.js';

@@ -5,7 +5,7 @@ import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { ShellRunner } from '../process/process-launcher.js';
 import type { Candidates, CheckTrial, CheckTrials } from './onboarding-files.js';
 
-import { parseCheckCommand } from '../config/check-command.js';
+import { parseCheckCommand } from '../config/stages/check-command.js';
 import { appendShellLogLine } from '../process/shell-output-log.js';
 
 export interface CheckTrialDeps {

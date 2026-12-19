@@ -1,5 +1,5 @@
 import type { FactoryConfig } from '../../config/schema.js';
-import type { Scope } from '../../config/scope-file.js';
+import type { Scope } from '../../config/scopes/scope-file.js';
 import type { FactoryPaths } from '../../paths/factory-paths.js';
 import type { TaskStore } from '../../tasks/task-store.js';
 import type { BuiltPrompt, PromptInput } from '../engine-contracts.js';

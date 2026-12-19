@@ -1,7 +1,7 @@
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { AnsweredQuestion, HoldSource } from '../tasks/task-state.js';
 
-import { onOneLine } from '../config/one-line.js';
+import { onOneLine } from '../config/parsing/one-line.js';
 import { firstLine } from './first-line.js';
 
 const ABSENT = '-';

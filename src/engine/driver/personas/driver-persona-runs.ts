@@ -7,11 +7,11 @@ import type { NewInput } from '../../../tasks/task-state.js';
 import type { BuiltPrompt } from '../../engine-contracts.js';
 import type { TaskRecord } from '../driver-task-record.js';
 
-import { checkCommandOf } from '../../../config/check-command.js';
-import { escalationStep } from '../../../config/escalation.js';
-import { escalatedLaunch, launchModel, type LaunchSettings } from '../../../config/low-effort.js';
+import { personaForStage, type PersonaOverrides } from '../../../config/personas/stage-persona.js';
 import { personaEntries, runLimitsOf } from '../../../config/schema.js';
-import { personaForStage, type PersonaOverrides } from '../../../config/stage-persona.js';
+import { checkCommandOf } from '../../../config/stages/check-command.js';
+import { escalationStep } from '../../../config/stages/escalation.js';
+import { escalatedLaunch, launchModel, type LaunchSettings } from '../../../config/stages/low-effort.js';
 import { RunLog } from '../../../runners/run-log.js';
 import { agentSessionName } from '../../../tasks/agent-session.js';
 import { FactoryError } from '../../errors.js';
@@ -104,7 +104,7 @@ export class PersonaRuns {
     this.pendingDeliveries.clear();
   }
 
-  /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
+  /** The stage's persona with the stage's reads and writes (config/personas/stage-persona.ts). */
   forStage(stage: PersonaOverrides): Persona {
     const persona = personaForStage(this.deps.config.personas, stage);
     if (persona === undefined) {

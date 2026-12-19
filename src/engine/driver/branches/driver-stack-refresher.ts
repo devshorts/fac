@@ -4,7 +4,7 @@ import type { DiffBases } from '../../../git/git-service.js';
 import type { StackStep } from '../../../tasks/task-stack.js';
 import type { TaskStack, TaskState } from '../../../tasks/task-state.js';
 
-import { onOneLine } from '../../../config/one-line.js';
+import { onOneLine } from '../../../config/parsing/one-line.js';
 import { TASK_REMOTE } from '../../../git/task-remote.js';
 import { FactoryError } from '../../errors.js';
 import { DriverLog } from '../driver-log.js';

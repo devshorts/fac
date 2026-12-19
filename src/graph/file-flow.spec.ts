@@ -237,7 +237,12 @@ describe('file-flow module', () => {
     const imports = [...source.matchAll(/from '([^']+)'/g)].map(match => match[1]);
 
     expect(new Set(imports)).toEqual(
-      new Set(['../config/schema.js', '../config/stage-persona.js', '../tasks/task-brief.js', './workflow-graph.js'])
+      new Set([
+        '../config/schema.js',
+        '../config/personas/stage-persona.js',
+        '../tasks/task-brief.js',
+        './workflow-graph.js',
+      ])
     );
   });
 });

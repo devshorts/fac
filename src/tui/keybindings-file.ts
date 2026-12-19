@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FactoryConfigError } from '../config/loader.js';
-import { readOptionalYaml } from '../config/optional-yaml-file.js';
+import { readOptionalYaml } from '../config/parsing/optional-yaml-file.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { DEFAULT_KEY_BINDINGS, type EffectiveBinding, KeyBindingSet } from './key-binding-set.js';
 import { ANY_OTHER_KEY } from './key-binding.js';

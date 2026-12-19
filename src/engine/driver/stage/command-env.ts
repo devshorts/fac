@@ -1,7 +1,7 @@
 import type { BuildCommandEnv } from '../../engine-contracts.js';
 
-import { CHECK_VAR, checkCommandOf } from '../../../config/check-command.js';
-import { type BuiltinEnvName, varEnvName } from '../../../config/command-env-names.js';
+import { CHECK_VAR, checkCommandOf } from '../../../config/stages/check-command.js';
+import { type BuiltinEnvName, varEnvName } from '../../../config/stages/command-env-names.js';
 import { shellQuoteWords } from '../../../process/shell-quote.js';
 import { baseBranchOf } from '../../../tasks/task-stack.js';
 

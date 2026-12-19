@@ -9,7 +9,8 @@ type IssueContext = (raw: unknown, path: readonly PropertyKey[]) => string | und
 import type { FactoryPaths } from '../paths/factory-paths.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { type PathRules, PathRulesSchema } from './path-rules.js';
+import { issuePath } from './parsing/zod-issues.js';
+import { stagePersonaProblems } from './personas/stage-persona-checks.js';
 import {
   type FactoryConfig,
   isApplyOnboardingStage,
@@ -19,8 +20,7 @@ import {
   type Workflow,
   WorkflowSchema,
 } from './schema.js';
-import { stagePersonaProblems } from './stage-persona-checks.js';
-import { issuePath } from './zod-issues.js';
+import { type PathRules, PathRulesSchema } from './stages/path-rules.js';
 
 export interface ConfigIssue {
   /** Path relative to the repo root; absolute for a file outside it. */

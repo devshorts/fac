@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { RuntimeEnv } from '../../env/runtime-env.js';
 import type { UiLayout } from './layout-schema.js';
 
-import { parseJson } from '../../config/zod-issues.js';
+import { parseJson } from '../../config/parsing/zod-issues.js';
 import { writeFileAtomically } from '../../files/atomic-write.js';
 import { readTextOrEmpty } from '../../files/read-text.js';
 import { type UiPreferences, UiPreferencesSchema } from '../ui-preferences.js';

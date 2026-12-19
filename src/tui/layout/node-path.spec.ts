@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { issuePath } from '../../config/zod-issues.js';
+import { issuePath } from '../../config/parsing/zod-issues.js';
 import { pane, row } from '../../testing/layout-trees.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
 import { UiLayoutSchema } from './layout-schema.js';

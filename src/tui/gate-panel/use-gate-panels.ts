@@ -26,8 +26,10 @@ export interface GatePanels {
   update(target: GateTarget, change: (state: GatePanelState) => GatePanelState): GatePanelState;
   /** Forgets the task's picks, text and highlight. */
   drop(taskId: string): void;
-  /** What has the keys in the selected gate; 'none' unless it took them. */
+  /** What has the keys in the selected gate, as drawn; 'none' unless it took them. */
   readonly focus: GatePanelFocus;
+  /** `focus` after every key so far, also those of this stdin read; for key handlers, never during render. */
+  latestFocus(): GatePanelFocus;
   focusOn(target: GateTarget, focus: 'options' | 'typing'): void;
   leave(): void;
 }
@@ -109,6 +111,7 @@ export function useGatePanels(request: GatePanelsRequest): GatePanels {
 
   // Ink runs all keys of one stdin read before the next render, so each key must build on the previous one's result.
   const latestPanels = useRef(panels);
+  const latestHolder = useRef(holder);
 
   // Stored, not only derived, so that questions that left the screen bring back neither the keys nor their picks.
   if (holder !== storedHolder) {
@@ -122,9 +125,19 @@ export function useGatePanels(request: GatePanelsRequest): GatePanels {
     latestPanels.current = panels;
   }, [panels]);
 
+  // Without dependencies: a holder settled away during render leaves `holder` unchanged across commits.
+  useLayoutEffect(() => {
+    latestHolder.current = holder;
+  });
+
   const replace = (next: Panels) => {
     latestPanels.current = next;
     setPanels(next);
+  };
+
+  const hold = (next: Holder | undefined) => {
+    latestHolder.current = next;
+    setHolder(next);
   };
 
   return {
@@ -140,11 +153,12 @@ export function useGatePanels(request: GatePanelsRequest): GatePanels {
       replace(without(latestPanels.current, [taskId]));
     },
     focus: holder?.focus ?? 'none',
+    latestFocus: () => settledHolder(latestHolder.current, latestPanels.current, request.selected)?.focus ?? 'none',
     focusOn: (target, focus) => {
-      setHolder({ target, focus });
+      hold({ target, focus });
     },
     leave: () => {
-      setHolder(undefined);
+      hold(undefined);
     },
   };
 }

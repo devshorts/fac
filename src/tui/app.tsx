@@ -829,6 +829,9 @@ export function App({
   };
 
   const stepGate = (delta: -1 | 1) => {
+    if (gatePanels.latestFocus() === 'typing') {
+      return;
+    }
     const gate = shownGate();
     if (gate === undefined || pane === undefined) {
       return;
@@ -840,6 +843,9 @@ export function App({
   };
 
   const pickGateOption = () => {
+    if (gatePanels.latestFocus() === 'typing') {
+      return;
+    }
     const block = highlightedGateBlock();
     if (gateTarget === undefined || pane === undefined || block === undefined) {
       return;

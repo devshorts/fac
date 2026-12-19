@@ -272,6 +272,37 @@ describe('gate keys that arrive in one read', () => {
 
     expect(screen.h.footerRow().trim()).toBe(TYPING_FOOTER);
   });
+
+  // The dashboard reaches the gate keys through the panel, the task view through its gate tab.
+  it.each([
+    { screen: 'the dashboard', arrow: 'up', key: KEYS.up, toOther: [KEYS.right, KEYS.down, KEYS.down] },
+    { screen: 'the dashboard', arrow: 'down', key: KEYS.down, toOther: [KEYS.right, KEYS.down, KEYS.down] },
+    { screen: 'the task view', arrow: 'up', key: KEYS.up, toOther: [KEYS.enter, KEYS.down, KEYS.down, KEYS.down] },
+    { screen: 'the task view', arrow: 'down', key: KEYS.down, toOther: [KEYS.enter, KEYS.down, KEYS.down, KEYS.down] },
+  ])('keeps the own answer open on $screen when enter and $arrow arrive together', async ({ key, toOther }) => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    await screen.h.press(...toOther);
+    expect(screen.highlighted()).toBe('Other: your own answer');
+
+    await screen.h.press(KEYS.enter + key);
+
+    expect(screen.h.footerRow().trim()).toBe(TYPING_FOOTER);
+    expect(screen.detailRows()).toContain(' > ( ) >  your own answer');
+
+    await screen.h.press('z');
+
+    expect(screen.detailRows().some(row => row.startsWith(' > (x) > z'))).toBe(true);
+  });
+
+  it('picks nothing when enter, up and enter arrive together', async () => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    await screen.h.press(KEYS.right, KEYS.down, KEYS.down);
+
+    await screen.h.press(KEYS.enter + KEYS.up + KEYS.enter);
+
+    expect(screen.h.footerRow().trim()).toBe(TYPING_FOOTER);
+    expect(screen.marked()).toEqual([]);
+  });
 });
 
 describe('giving the keys back to the list', () => {

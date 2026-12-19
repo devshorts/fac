@@ -41,8 +41,8 @@ export interface PersonaRunInput {
   resumeSessionId?: string;
   /** A fac remark about why this run started: first line of the run log and start of RunRecord.note. */
   note?: string;
-  /** Start of RunRecord.newInput; a message taken during the run sets it when absent. */
-  newInput?: NewInput;
+  /** The prompt holds feedback that no earlier delivery answers; see NewInputSchema. */
+  newFeedback?: boolean;
 }
 
 export interface FinishedPersonaRun {
@@ -58,6 +58,8 @@ interface LiveRun {
   clock: RunClock;
   /** What it may spend; undefined without a cost limit. */
   budgetUsd: number | undefined;
+  /** RunRecord.newInput as the run started. */
+  newInput: NewInput | undefined;
 }
 
 /** Starts one persona run, keeping its RunRecord in task.runs current from start to end. */
@@ -72,7 +74,7 @@ export class PersonaRuns {
 
   /** Resumes a finished session with one user turn; the state of the task is left to the caller. */
   async chat(
-    input: Omit<PersonaRunInput, 'newInput' | 'prompt' | 'resumeSessionId'> & {
+    input: Omit<PersonaRunInput, 'newFeedback' | 'prompt' | 'resumeSessionId'> & {
       text: string;
       sessionId: string;
       late?: boolean;
@@ -85,7 +87,7 @@ export class PersonaRuns {
 
     const prompt = { systemPrompt: input.persona.prompt, firstMessage: text };
 
-    const finished = await this.run({ ...run, prompt, resumeSessionId: sessionId, newInput: 'chat' });
+    const finished = await this.launch({ ...run, prompt, resumeSessionId: sessionId }, 'chat');
     const { outcome, limit } = finished;
     if (
       late &&
@@ -123,49 +125,8 @@ export class PersonaRuns {
     return this.forStage({ persona: name });
   }
 
-  async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
-    const settings = this.launchSettings(input);
-    const window = new UsageWindow(this.deps, settings.runner);
-
-    const channel: RunChannel = {
-      control: () => (input.record.halted ? 'stop' : input.channel.control()),
-      takeMessages: () => input.channel.takeMessages(),
-    };
-
-    const original = { ...input, channel };
-    let attemptInput = original;
-
-    for (;;) {
-      const finished = await this.attempt(attemptInput, window, settings);
-      const { outcome, limit } = finished;
-      if (outcome.stopped || outcome.exitCode === 0) {
-        return finished;
-      }
-
-      const scheduled = outcome.retryAtMs !== undefined && window.recordReset(outcome.retryAtMs);
-      if (limit !== undefined || channel.control() !== 'continue') {
-        return finished;
-      }
-
-      if (outcome.resumeFailure === 'session-missing' && attemptInput.resumeSessionId !== original.resumeSessionId) {
-        attemptInput = original;
-        continue;
-      }
-      if (!scheduled) {
-        return finished;
-      }
-
-      if (outcome.sessionId !== undefined && outcome.resumeFailure === undefined) {
-        attemptInput = {
-          ...original,
-          resumeSessionId: outcome.sessionId,
-          prompt: {
-            ...original.prompt,
-            firstMessage: 'Continue the task. Check existing work before repeating actions.',
-          },
-        };
-      }
-    }
+  run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
+    return this.launch(input, input.newFeedback === true ? 'feedback' : undefined);
   }
 
   /** The sessions of the stage's latest round (stage-session.ts). */
@@ -176,11 +137,11 @@ export class PersonaRuns {
   private async attempt(
     input: PersonaRunInput,
     window: UsageWindow,
-    settings: LaunchSettings
+    settings: LaunchSettings & { newInput: NewInput | undefined }
   ): Promise<FinishedPersonaRun> {
     const { record, persona } = input;
     const { workflow } = this.deps.config;
-    const { runner, model, effort, escalatedAfter } = settings;
+    const { runner, model, effort, escalatedAfter, newInput } = settings;
 
     const started = record.startRun({
       stage: input.stage,
@@ -193,7 +154,7 @@ export class PersonaRuns {
       escalatedAfter,
       sessionId: input.resumeSessionId,
       note: input.note,
-      newInput: input.newInput,
+      newInput,
     });
 
     try {
@@ -213,6 +174,7 @@ export class PersonaRuns {
         runId: started.runId,
         clock: new RunClock(this.deps.env, runLimitsOf(workflow, input.stage).maxMinutes),
         budgetUsd: runBudgetUsd(record.state, workflow, input.stage),
+        newInput,
       };
 
       if (!available) {
@@ -287,6 +249,51 @@ export class PersonaRuns {
     return { runId, outcome, limit };
   }
 
+  private async launch(input: PersonaRunInput, newInput: NewInput | undefined): Promise<FinishedPersonaRun> {
+    const settings = this.launchSettings(input);
+    const window = new UsageWindow(this.deps, settings.runner);
+
+    const channel: RunChannel = {
+      control: () => (input.record.halted ? 'stop' : input.channel.control()),
+      takeMessages: () => input.channel.takeMessages(),
+    };
+
+    const original = { ...input, channel };
+    let attemptInput = original;
+
+    for (;;) {
+      const finished = await this.attempt(attemptInput, window, { ...settings, newInput });
+      const { outcome, limit } = finished;
+      if (outcome.stopped || outcome.exitCode === 0) {
+        return finished;
+      }
+
+      const scheduled = outcome.retryAtMs !== undefined && window.recordReset(outcome.retryAtMs);
+      if (limit !== undefined || channel.control() !== 'continue') {
+        return finished;
+      }
+
+      if (outcome.resumeFailure === 'session-missing' && attemptInput.resumeSessionId !== original.resumeSessionId) {
+        attemptInput = original;
+        continue;
+      }
+      if (!scheduled) {
+        return finished;
+      }
+
+      if (outcome.sessionId !== undefined && outcome.resumeFailure === undefined) {
+        attemptInput = {
+          ...original,
+          resumeSessionId: outcome.sessionId,
+          prompt: {
+            ...original.prompt,
+            firstMessage: 'Continue the task. Check existing work before repeating actions.',
+          },
+        };
+      }
+    }
+  }
+
   /** A session lives in the runner that started it, so resuming one after the runner changed keeps that run's settings. */
   private launchSettings(input: PersonaRunInput): LaunchSettings {
     const { record, persona, resumeSessionId } = input;
@@ -304,7 +311,7 @@ export class PersonaRuns {
   }
 
   /** The run's channel, which also stops the run when its time is up and records that it took a message. */
-  private liveChannel({ record, channel, newInput }: PersonaRunInput, { runId, clock }: LiveRun): RunChannel {
+  private liveChannel({ record, channel }: PersonaRunInput, { runId, clock, newInput }: LiveRun): RunChannel {
     return {
       control: () => clock.control(channel.control()),
       takeMessages: () => {

@@ -1,7 +1,7 @@
 import type { FactoryConfig, Persona, PersonaEntry, PersonaGroupStage, PersonaStage } from '../../../config/schema.js';
 import type { GitService } from '../../../git/git-service.js';
 import type { FactoryPaths } from '../../../paths/factory-paths.js';
-import type { NewInput, TaskState } from '../../../tasks/task-state.js';
+import type { TaskState } from '../../../tasks/task-state.js';
 import type { TaskStore } from '../../../tasks/task-store.js';
 import type { BuiltPrompt } from '../../engine-contracts.js';
 import type { TaskRecord } from '../driver-task-record.js';
@@ -72,8 +72,8 @@ export class JudgedPersonaRuns {
     const kept = repeated === undefined ? [] : keptOutputs(repeated, read);
     const files = TaskFileSnapshot.take(this.deps.store, record.taskId, { names: personaOutputs(persona), kept });
 
-    const newInput = feedback !== undefined && repeated === undefined ? 'feedback' : undefined;
-    const { runId, outcome, limit } = await this.start({ ...input, persona, feedback, newInput }, run);
+    const newFeedback = feedback !== undefined && repeated === undefined;
+    const { runId, outcome, limit } = await this.start({ ...input, persona, feedback, newFeedback }, run);
     const cutShort = outcome.stopped || outcome.exitCode !== 0 || outcome.budgetReached === true;
     if (limit !== undefined && cutShort) {
       return limitResult(limit, place);
@@ -327,8 +327,8 @@ export class JudgedPersonaRuns {
       resumeSessionId,
       note,
       feedback,
-      newInput,
-    }: JudgedRunInput & { persona: Persona; feedback?: string; newInput?: NewInput },
+      newFeedback,
+    }: JudgedRunInput & { persona: Persona; feedback?: string; newFeedback: boolean },
     run: StageRun
   ): Promise<FinishedPersonaRun> {
     const { record, channel } = run;
@@ -348,7 +348,7 @@ export class JudgedPersonaRuns {
             }),
           };
 
-    const input = { record, channel, stage: stage.name, persona, round, newInput };
+    const input = { record, channel, stage: stage.name, persona, round, newFeedback };
 
     const attempt = await personaRuns.run({ ...input, prompt, resumeSessionId, note });
 

@@ -25,8 +25,8 @@ export function deliveryOf(
 
 /**
  * The delivery the next run repeats; undefined when it has something new to act on: another stage ran since, the
- * feedback differs, or a later run of the persona was asked something new and did not pass. Later runs that did not pass
- * and were asked nothing new are skipped, but only for a delivery with digests, which show whether they edited a file.
+ * feedback differs, or a later run left new input unanswered (see NewInputSchema). Other later runs without a delivery
+ * are skipped, but only for a delivery with digests, which show whether they edited a file.
  */
 export function repeatedDelivery(
   runs: readonly RunRecord[],

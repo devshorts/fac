@@ -70,7 +70,17 @@ export const RunDeliverySchema = z.strictObject({
 });
 export type RunDelivery = z.infer<typeof RunDeliverySchema>;
 
-/** chat: the run is a chat. feedback: it had feedback no earlier delivery answers. message: it took one while live. */
+/**
+ * What a persona run was asked beyond starting or repeating its stage's work. Only PersonaRuns
+ * (engine/driver-persona-runs.ts) sets it, and a value set at the start of a run stays.
+ * - chat: the run is a chat turn. Set at the start by PersonaRuns.chat.
+ * - feedback: the run has feedback that no earlier delivery answers. Set at the start by PersonaRuns.run when its caller
+ *   passes newFeedback.
+ * - message: the run started with neither and took a message while live. Set by the channel PersonaRuns gives the runner.
+ *
+ * repeatedDelivery (engine/kept-outputs.ts) reads it: a run with a value and no delivery left its request unanswered, so
+ * the persona's next run repeats no earlier delivery. A run with a delivery answered its request, whatever the value.
+ */
 export const NewInputSchema = z.enum(['chat', 'feedback', 'message']);
 export type NewInput = z.infer<typeof NewInputSchema>;
 
@@ -103,7 +113,7 @@ export const RunRecordSchema = z.strictObject({
   flags: z.record(z.string(), z.boolean()).optional(),
   /** Persona runs only; absent for a chat and for a run that did not pass. */
   delivery: RunDeliverySchema.optional(),
-  /** Persona runs only: what the run was newly asked; absent when it only repeats or starts the stage's work. */
+  /** Persona runs only; absent when the run was asked nothing new. */
   newInput: NewInputSchema.optional(),
   /** Persona runs only: the failure count that starts the escalation step the run launched on; absent when none applied. */
   escalatedAfter: z.number().int().positive().optional(),

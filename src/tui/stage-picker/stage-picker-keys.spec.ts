@@ -140,7 +140,7 @@ describe('stage picker', () => {
 
     expect(scene.picker.closes).toBe(1);
     expect(scene.inbox()).toEqual([{ type: 'resume', from: 'build', at: anyString() }]);
-    expect(scene.notices).toEqual([`Resumed ${scene.taskId} from build.`]);
+    expect(scene.notices).toEqual([`Resumed ${scene.taskId} from build. A driver started for it.`]);
   });
 
   it('esc closes the picker without writing to the inbox', async () => {

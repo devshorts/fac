@@ -516,7 +516,16 @@ describe('FactoryApp gate answers and resumes under maxParallel', () => {
     expect(h.runner.runs.at(-1)?.request.firstMessage).toContain('Use the cache.');
   });
 
-  it('never runs more than maxParallel answered tasks', async () => {
+  it.each<{ name: string; trigger: (h: DriverHarness, taskId: string) => void }>([
+    { name: 'approve', trigger: (h, taskId) => h.app.approve(taskId, 'cli') },
+    {
+      name: 'resume',
+      trigger: (h, taskId) => {
+        h.setStatus(taskId, 'failed');
+        h.app.resume(taskId);
+      },
+    },
+  ])('never runs more than maxParallel tasks after $name', async ({ trigger }) => {
     const h = gateHarness(2);
     const gated = [await gatedTask(h), await gatedTask(h), await gatedTask(h)];
     let mostAlive = 0;
@@ -526,7 +535,10 @@ describe('FactoryApp gate answers and resumes under maxParallel', () => {
     };
 
     const runsBefore = h.runner.runs.length;
-    gated.forEach(task => h.app.approve(task.id, 'cli'));
+
+    gated.forEach(task => {
+      trigger(h, task.id);
+    });
 
     gated.forEach(() => {
       h.runner.enqueue({ turns: [{ text: 'Built.', during: countAlive }] });

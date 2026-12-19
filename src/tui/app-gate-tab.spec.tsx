@@ -179,7 +179,7 @@ describe('one state on the dashboard and in the gate tab', () => {
     await screen.h.press(KEYS.enter);
 
     expect(screen.h.app.reply.mock.calls).toEqual([['T-001', 'Use SQLite', 'tui']]);
-    expect(screen.h.statusRow().trim()).toBe('Replied to T-001.');
+    expect(screen.h.statusRow().trim()).toBe('Replied to T-001. A driver started for it.');
     expect(screen.h.footerRow().trim()).toBe(PANEL_FOOTER);
     expect(screen.detailRows()).toContain('> m: reply to the gate and move the task on');
   });

@@ -361,7 +361,10 @@ export interface DriveOptions {
   mode?: StartMode;
 }
 
-/** started: a driver was started or is alive. waits: the task goes on once a slot is free and its turn comes. */
+/**
+ * started: a driver was started for the task or is alive. That driver may still find no free slot and yield its turn,
+ * so the task can wait after all. waits: the task goes on once a slot is free and its turn comes.
+ */
 export type StartOutcome = 'started' | 'waits';
 
 /** settles: the reply carried answers, so a passing revision goes past the gate. */

@@ -756,7 +756,7 @@ describe('p key', () => {
     const notices = await pressPause(h, taskId);
 
     expect(inboxTypes(h, taskId)).toEqual(['resume']);
-    expect(notices).toEqual([`Resumed ${taskId}.`]);
+    expect(notices).toEqual([`Resumed ${taskId}. A driver started for it.`]);
   });
 
   it('starts a ready task that has no driver', async () => {
@@ -766,7 +766,7 @@ describe('p key', () => {
     const notices = await pressPause(h, taskId);
 
     expect(h.starter.started).toEqual([taskId]);
-    expect(notices).toEqual([`Started ${taskId}.`]);
+    expect(notices).toEqual([`Resumed ${taskId}. A driver started for it.`]);
   });
 
   it('pauses a running task', async () => {
@@ -809,7 +809,7 @@ describe('the keys of a task in awaiting_tasks', () => {
 
     expect(h.starter.started).toEqual([second]);
     expect(inboxTypes(h, second)).toEqual([]);
-    expect(notices).toEqual([`Resumed ${second}.`]);
+    expect(notices).toEqual([`Resumed ${second}. A driver started for it.`]);
   });
 
   it('p pauses it while another task holds it', async () => {
@@ -1003,7 +1003,7 @@ describe('approve prompt', () => {
     expect(inboxTypes(h, taskId)).toEqual(['approve']);
     expect(controls.closedConfirms).toBe(1);
     expect(controls.closedGates).toEqual([taskId]);
-    expect(controls.notices).toEqual([`Approved build for ${taskId}.`]);
+    expect(controls.notices).toEqual([`Approved build for ${taskId}. A driver started for it.`]);
   });
 
   it('n cancels without writing to the inbox', async () => {

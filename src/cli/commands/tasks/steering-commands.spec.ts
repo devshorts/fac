@@ -80,7 +80,7 @@ describe('fac resume', () => {
 
     await buildProgram(context).parseAsync(['resume', taskId, '--from', 'build'], { from: 'user' });
 
-    expect(context.out).toEqual(['Resumed T-001 from build.']);
+    expect(context.out).toEqual(['Resumed T-001 from build. A driver started for it.']);
 
     expect(h.store.readInbox(taskId, 0).events.at(-1)).toEqual({
       type: 'resume',
@@ -96,7 +96,7 @@ describe('fac resume', () => {
 
     await buildProgram(context).parseAsync(['resume', task.id], { from: 'user' });
 
-    expect(context.out).toEqual(['Started T-001.']);
+    expect(context.out).toEqual(['Resumed T-001. A driver started for it.']);
   });
 
   it('describes the wait for a slot in the help, without --ignore-dependencies', async () => {
@@ -192,7 +192,7 @@ describe('fac resume with an open dependency', () => {
     h.store.save({ ...h.task(first), status: 'done' });
     await runCli(context, 'resume', 'T-002');
 
-    expect(context.out).toEqual(['Resumed T-002.']);
+    expect(context.out).toEqual(['Resumed T-002. A driver started for it.']);
     expect(h.starter.started).toEqual(['T-002']);
   });
 
@@ -201,7 +201,7 @@ describe('fac resume with an open dependency', () => {
 
     await runCli(context, 'resume', 'T-002');
 
-    expect(context.out).toEqual(['Resumed T-002.']);
+    expect(context.out).toEqual(['Resumed T-002. A driver started for it.']);
     expect(h.app.inboxEvents('T-002')).toEqual([{ type: 'resume', at: anyString() }]);
   });
 });

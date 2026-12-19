@@ -76,13 +76,16 @@ describe('sendPrompt', () => {
     expect(app.resume).toHaveBeenCalledExactlyOnceWith('T-001', { text: 'Use the old API.' });
     expect(app.say).not.toHaveBeenCalled();
     expect(app.reply).not.toHaveBeenCalled();
-    expect(status).toBe('Sent to T-001 and resumed it.');
+    expect(status).toBe('Sent to T-001 and resumed it. A driver started for it.');
   });
 
   it('replies at a gate as the TUI', () => {
     const app = new RecordingApp();
 
-    expect(sendPrompt(app, { taskId: 'T-001', route: 'reply', text: 'Pick Redis.' })).toBe('Replied to T-001.');
+    expect(sendPrompt(app, { taskId: 'T-001', route: 'reply', text: 'Pick Redis.' })).toBe(
+      'Replied to T-001. A driver started for it.'
+    );
+
     expect(app.reply).toHaveBeenCalledWith('T-001', 'Pick Redis.', 'tui');
     expect(app.say).not.toHaveBeenCalled();
     expect(app.resume).not.toHaveBeenCalled();
@@ -121,7 +124,10 @@ describe('replyToGate', () => {
   it('replies as the TUI and says so', () => {
     const app = new RecordingApp();
 
-    expect(replyToGate(app, { taskId: 'T-001', text: 'Keep it small.' })).toBe('Replied to T-001.');
+    expect(replyToGate(app, { taskId: 'T-001', text: 'Keep it small.' })).toBe(
+      'Replied to T-001. A driver started for it.'
+    );
+
     expect(app.reply).toHaveBeenCalledExactlyOnceWith('T-001', 'Keep it small.', 'tui');
   });
 });

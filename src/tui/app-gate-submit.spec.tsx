@@ -55,7 +55,8 @@ describe('sending the answers of a gate', () => {
     ]);
 
     expect(h.statusRow().trim()).toBe(
-      'Answered T-001; the stage revises once, then the task goes past the gate unless fac holds it.'
+      'Answered T-001; the stage revises once, then the task goes past the gate unless fac holds it.' +
+        ' A driver started for it.'
     );
 
     expect(h.selectedTaskId()).toBe('T-001');
@@ -161,7 +162,7 @@ describe('a gate with no questions', () => {
 
     await h.press('y');
     expect(h.app.approve.mock.calls).toEqual([['T-001', 'tui']]);
-    expect(h.statusRow().trim()).toBe('Approved plan for T-001.');
+    expect(h.statusRow().trim()).toBe('Approved plan for T-001. A driver started for it.');
     expect(h.selectedTaskId()).toBe('T-001');
     expect(h.footerRow()).toContain(LIST_FOOTER);
   });

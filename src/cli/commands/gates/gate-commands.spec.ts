@@ -347,7 +347,8 @@ describe('fac answer', () => {
     expect(cli.h.starter.started).toContain(task.id);
 
     expect(cli.output()).toBe(
-      `Answered ${task.id}; the stage revises once, then the task goes past the gate unless fac holds it.`
+      `Answered ${task.id}; the stage revises once, then the task goes past the gate unless fac holds it.` +
+        ' A driver started for it.'
     );
   });
 
@@ -358,7 +359,8 @@ describe('fac answer', () => {
     await cli.run('answer', task.id, '--json', JSON.stringify({ answers: {}, notes: 'Ship it soon.' }));
 
     expect(cli.output()).toBe(
-      `Sent notes to ${task.id}; the stage revises, and its gate decides again whether the task waits.`
+      `Sent notes to ${task.id}; the stage revises, and its gate decides again whether the task waits.` +
+        ' A driver started for it.'
     );
   });
 

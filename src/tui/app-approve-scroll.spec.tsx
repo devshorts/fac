@@ -296,7 +296,7 @@ describe('a gate with no file to show', () => {
     { gateName: 'a missing file', gate: CONTEXT_GATE },
   ])('with $gateName', ({ gate }) => {
     it.each([
-      { name: 'y', key: 'y', approvals: 1, status: 'Approved survey for T-001.' },
+      { name: 'y', key: 'y', approvals: 1, status: 'Approved survey for T-001. A driver started for it.' },
       { name: 'n', key: 'n', approvals: 0, status: 'Approval cancelled.' },
       { name: 'esc', key: KEYS.esc, approvals: 0, status: 'Approval cancelled.' },
     ])('$name still answers', async ({ key, approvals, status }) => {

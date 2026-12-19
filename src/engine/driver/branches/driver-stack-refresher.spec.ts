@@ -205,6 +205,33 @@ describe('StackRefresher while the branch below stands still', () => {
 
     const push = ['push', '-q', '--force-with-lease', '--force-if-includes', 'origin', moved.branch];
     expect(() => h.worktreeGit(moved, ...push)).not.toThrow();
+
+    const next = await stacked.nextStage(stacked.above.id);
+
+    expect(headAbove(stacked)).toBe(rebased);
+    expect(next.baseRef).toBe(merged);
+    expect(next).not.toHaveProperty('stack');
+  });
+
+  it('records the commits it took over and follows the branch below when the fetch of the base branch fails', async () => {
+    const stacked = await StackedTasks.create();
+    const { h, above, below } = stacked;
+    await stacked.buildAbove();
+    const belowHead = stacked.originHead(below);
+    const forkPoint = h.worktreeGit(below, 'rev-parse', `${belowHead}^`);
+    stacked.mergeBelowOnGitHub();
+    const rebased = stacked.rebaseAboveOnGitHub();
+    h.repo.originGit('update-ref', '-d', 'refs/heads/main');
+
+    const moved = await stacked.nextStage(above.id);
+
+    const log = h.taskFile(moved.id, 'driver.log');
+    expect(log).toContain(`put ${above.branch} on ${rebased}`);
+    expect(log).toContain(`could not check whether ${above.branch} is on the base branch: fetch of origin/main failed`);
+    expect(log).toContain(`moved ${above.branch} from ${forkPoint} to ${belowHead}`);
+    expect(moved).toMatchObject({ baseRef: belowHead, stack: { taskId: below.id, landed: false } });
+    expect(moved.branchMoved).toBe(true);
+    expect(stacked.subjectsAbove(belowHead)).toEqual(['add page']);
   });
 });
 

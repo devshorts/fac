@@ -220,7 +220,22 @@ export class StackRefresher {
     if (isLeaving && this.deps.git.isAncestor(this.worktree(task), { ancestor: upstream, descendant: tip })) {
       return { kind: 'updated', baseRef: upstream, stack: undefined, moved: true };
     }
-    const onBase = isLeaving ? undefined : this.rebasedOntoBase(task, tip);
+    let onBase: string | undefined;
+    try {
+      onBase = isLeaving ? undefined : this.rebasedOntoBase(task, tip);
+    } catch (error) {
+      if (!(error instanceof FactoryError)) {
+        throw error;
+      }
+
+      this.log.write(
+        task.id,
+        `could not check whether ${task.branch} is on the base branch: ${onOneLine(error.message)}`
+      );
+
+      return { kind: 'updated', baseRef: upstream, stack: task.stack, moved: true };
+    }
+
     if (onBase !== undefined) {
       return { kind: 'updated', baseRef: onBase, stack: undefined, moved: true };
     }

@@ -1,6 +1,5 @@
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
 
-import { type ConfiguredWorkflow, personaEntries } from '../config/schema.js';
 import { latestRound } from '../tasks/latest-round.js';
 import { NEW_SESSION_NOTE } from '../tasks/new-session-note.js';
 import { sentBackReason } from './sent-back-reason.js';
@@ -296,7 +295,7 @@ function roundFailures(last: EndedRun, worked: readonly EndedRun[]): string | un
 }
 
 /** Why the stage ran again without leaving it. */
-function repeatCause({ run }: EndedRun, prior: EndedRun, { between, causes, input, worked }: Interval): RunCause {
+function repeatCause({ run }: EndedRun, prior: EndedRun, { between, causes, worked }: Interval): RunCause {
   const reply = between.findLast(event => event.type === 'reply' && event.stage === run.stage);
   if (reply?.type === 'reply') {
     return { kind: 'reply', text: reply.text };
@@ -316,18 +315,34 @@ function repeatCause({ run }: EndedRun, prior: EndedRun, { between, causes, inpu
   }
 
   const shared = causes.get(prior.run.runId);
+  const failureDriven = shared?.kind === 'retry' || shared?.kind === 'escalation';
   if (run.note?.startsWith(NEW_SESSION_NOTE) && shared !== undefined) {
-    return shared;
+    return failureDriven && escalated(run, worked) ? failureRepeat(priorRoundEnding(prior, worked), true) : shared;
   }
   const sameRound = run.round !== undefined && run.round === prior.run.round && run.persona !== prior.run.persona;
   if (sameRound && shared !== undefined) {
-    return shared;
+    const before = worked.findLast(other => other.run.stage === run.stage && other.run.round !== run.round);
+
+    return failureDriven && before !== undefined
+      ? failureRepeat(priorRoundEnding(before, worked), escalated(run, worked))
+      : shared;
   }
 
-  const { outcome, reason } = priorRoundEnding(prior, worked);
+  return failureRepeat(priorRoundEnding(prior, worked), escalated(run, worked));
+}
+
+/** True when the run launched on a different escalation step than the persona's previous run in the stage. */
+function escalated(run: RunRecord, worked: readonly EndedRun[]): boolean {
+  const previous = worked.findLast(other => other.run.stage === run.stage && other.run.persona === run.persona);
+
+  return run.escalatedAfter !== undefined && run.escalatedAfter !== previous?.run.escalatedAfter;
+}
+
+/** The cause of a repeat after the stage's previous round ended. */
+function failureRepeat({ outcome, reason }: Ending, escalatedRun: boolean): RunCause {
   const why = reason === undefined ? {} : { reason };
 
-  return (outcome === 'failed' || outcome === 'error') && escalates(input.config, run)
+  return (outcome === 'failed' || outcome === 'error') && escalatedRun
     ? { kind: 'escalation', ...why }
     : { kind: 'retry', after: outcome, ...why };
 }
@@ -342,13 +357,4 @@ function priorRoundEnding(prior: EndedRun, worked: readonly EndedRun[]): Ending 
   const failed = inRound.find(({ ending: { outcome } }) => outcome === 'failed' || outcome === 'error');
 
   return failed === undefined ? prior.ending : ending(failed.ending.outcome, roundFailures(prior, worked));
-}
-
-function escalates({ workflow }: ConfiguredWorkflow, { stage: name, persona }: RunRecord): boolean {
-  const stage = workflow.stages.find(candidate => candidate.name === name);
-
-  return (
-    stage !== undefined &&
-    personaEntries(stage).some(entry => entry.persona === persona && entry.escalate !== undefined)
-  );
 }

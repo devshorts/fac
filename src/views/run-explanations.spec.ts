@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
 import type { CommandFailure, RunExplanations } from './run-explanations.js';
 
+import { NEW_SESSION_NOTE } from '../tasks/new-session-note.js';
 import { taskView, type TaskViewOptions } from '../testing/fake-factory-app.js';
 import { RunTimes } from '../testing/run-times.js';
 import { type TastingOptions, TastingWorkflow } from '../testing/tasting-workflow.js';
@@ -90,6 +91,20 @@ describe('explainRuns outcomes', () => {
     expect(blocked['cook-chef-0']).toMatchObject({ outcome: 'failed', reason: 'blocked: no salt left' });
     expect(unwritten['taste-salt-0']).toMatchObject({ outcome: 'failed', reason: 'did not write salt.md' });
     expect(unwritten['taste-heat-10']?.outcome).toBe('passed');
+  });
+
+  it('keeps the failure of a run that fails while a pause is pending', () => {
+    const runs = explained({
+      events: [
+        { type: 'pause', at: iso(5), source: 'skill' },
+        { type: 'pause', at: iso(65), source: 'skill' },
+      ],
+      runs: [cooked(0, 10, { exitCode: 2 }), PLATE_FAILED],
+      failures: { 'plate-60': { lastLine: 'cracked' } },
+    });
+
+    expect(runs['plate-60']).toMatchObject({ outcome: 'failed', reason: 'exited with code 1: cracked' });
+    expect(runs['cook-chef-0']).toMatchObject({ outcome: 'error', reason: 'exited with code 2' });
   });
 
   it('says why a stage was skipped', () => {
@@ -209,17 +224,76 @@ describe('explainRuns causes', () => {
     expect(runs['cook-chef-20']?.cause).toEqual({ kind: 'message', text: 'Why basil?' });
   });
 
-  it('calls a repeat after a failure an escalation step only where the stage escalates', () => {
-    const runs = [cooked(0, 10, { exitCode: 1 }), cooked(20, 30)];
-
-    const escalating = explained({ runs, workflow: { cook: { escalate: [{ after: 1, model: 'opus' }] } } });
-
-    expect(escalating['cook-chef-20']?.cause).toEqual({ kind: 'escalation', reason: 'exited with code 1' });
-
-    expect(explained({ runs })['cook-chef-20']?.cause).toEqual({
-      kind: 'retry',
-      after: 'error',
-      reason: 'exited with code 1',
+  it('adds the escalation step to a send-back', () => {
+    const runs = explained({
+      runs: [
+        cooked(0, 10),
+        tasted('salt', [10, 20]),
+        tasted('heat', [20, 30], { verdict: 'fail' }),
+        cooked(30, 40, { escalatedAfter: 1 }),
+      ],
     });
+
+    expect(runs['cook-chef-30']?.cause).toMatchObject({ kind: 'sent-back', escalatedAfter: 1 });
+  });
+
+  it('explains a new round from every persona of the round before', () => {
+    const runs = explained({
+      stage: 'taste',
+      runs: [
+        tasted('salt', [0, 10], { verdict: 'fail' }),
+        tasted('heat', [10, 20]),
+        tasted('salt', [20, 30], { round: 2 }),
+      ],
+    });
+
+    expect(runs['taste-salt-20']?.cause).toEqual({ kind: 'retry', after: 'failed', reason: 'salt verdict FAIL' });
+  });
+
+  it('gives a run in a new session the cause of the attempt before it', () => {
+    const runs = explained({
+      runs: [cooked(0, 10), cooked(20, 30), cooked(30, 40, { note: NEW_SESSION_NOTE })],
+      events: [{ type: 'reply', stage: 'cook', text: 'Less salt', at: iso(15) }],
+    });
+
+    expect(runs['cook-chef-30']?.cause).toEqual({ kind: 'reply', text: 'Less salt' });
+  });
+
+  it('calls a repeat on the same model a retry while the escalation step is not reached', () => {
+    const runs = explained({
+      runs: [cooked(0, 10, { exitCode: 1 }), cooked(20, 30)],
+      workflow: { cook: { escalate: [{ after: 2, model: 'opus' }] } },
+    });
+
+    expect(runs['cook-chef-20']?.cause).toEqual({ kind: 'retry', after: 'error', reason: 'exited with code 1' });
+  });
+
+  it('calls a repeat an escalation step when its run records a new step', () => {
+    const runs = explained({
+      runs: [
+        cooked(0, 10, { exitCode: 1 }),
+        cooked(20, 30, { exitCode: 1, escalatedAfter: 1 }),
+        cooked(40, 50, { escalatedAfter: 1 }),
+      ],
+    });
+
+    expect(runs['cook-chef-20']?.cause).toEqual({ kind: 'escalation', reason: 'exited with code 1' });
+    expect(runs['cook-chef-40']?.cause).toEqual({ kind: 'retry', after: 'error', reason: 'exited with code 1' });
+  });
+
+  it('names the escalation of the one persona of a round that escalates', () => {
+    const runs = explained({
+      stage: 'taste',
+      workflow: { entries: { heat: { escalate: [{ after: 1, model: 'opus' }] } } },
+      runs: [
+        tasted('salt', [0, 10], { verdict: 'fail' }),
+        tasted('heat', [10, 20]),
+        tasted('salt', [20, 30], { round: 2 }),
+        tasted('heat', [30, 40], { round: 2, escalatedAfter: 1 }),
+      ],
+    });
+
+    expect(runs['taste-salt-20']?.cause).toEqual({ kind: 'retry', after: 'failed', reason: 'salt verdict FAIL' });
+    expect(runs['taste-heat-30']?.cause).toEqual({ kind: 'escalation', reason: 'salt verdict FAIL' });
   });
 });

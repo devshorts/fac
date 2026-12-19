@@ -282,6 +282,25 @@ describe('StageTimesCard tooltips', () => {
     ]);
   });
 
+  it('names the escalation step of a send-back', async () => {
+    const card = TimesCard.render(
+      {
+        status: 'running',
+        stage: 'taste',
+        runs: [
+          run({ stage: 'cook', persona: 'chef', from: 0, to: 60 }),
+          tasted('heat', [60, 70], { verdict: 'fail' }),
+          run({ stage: 'cook', persona: 'chef', from: 70, to: 135, escalatedAfter: 1 }),
+        ],
+      },
+      180
+    );
+
+    const why = (await card.tooltipOf('cook run 2, passed')).find(line => line?.startsWith('Why it ran'));
+
+    expect(why).toContain('escalation step for 1 failures');
+  });
+
   it('leaves out what is not recorded', async () => {
     const card = TimesCard.render({ status: 'running', stage: 'plate', runs: [run({ stage: 'plate', from: 0 })] }, 30);
 

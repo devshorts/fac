@@ -97,6 +97,7 @@ import { routeMouse } from './mouse-routing.js';
 import { NewTaskCard } from './new-task-card.js';
 import {
   blankForm,
+  failedForm,
   formInput,
   formStatus,
   newTaskConfirmation,
@@ -1474,18 +1475,21 @@ export function App({
     );
   };
 
-  /** Closes the form before creating the task, so a thrown error still leaves the dashboard usable. */
+  /** Returns false when `newTask` throws, so the form stays open with the error and the draft for a retry. */
   const createNewTask = (text: string): boolean => {
     const form = appMode.kind === 'new-task' ? appMode.form : {};
-    setMode({ kind: 'browse' });
+    const input = formInput(text, form);
     try {
-      const input = formInput(text, form);
       const result = app.newTask(input);
+      setMode({ kind: 'browse' });
       controls.clearSearch();
       controls.select(result.task.id);
       notify(newTaskConfirmation(input, result, keyBindings.firstKey('pause', 'dashboard')));
     } catch (error) {
-      notifyError(errorMessage(error));
+      showNewTaskForm(failedForm(form, errorMessage(error)));
+      refresh();
+
+      return false;
     }
 
     refresh();

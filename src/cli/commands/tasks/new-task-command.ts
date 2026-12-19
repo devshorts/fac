@@ -4,6 +4,7 @@ import type { CommandSpec, Invocation, OptionSpec } from '../../command-spec.js'
 
 import { type TaskSize, TaskSizeSchema } from '../../../config/schema.js';
 import { FactoryError } from '../../../engine/errors.js';
+import { NEW_TASK_EXAMPLE } from '../../../tasks/task-title.js';
 import { untilStopMessage } from '../../../views/brainstorm-text.js';
 import { newTaskNextLine } from '../../output/new-task-next-line.js';
 
@@ -42,7 +43,7 @@ export function newCommand(context: CliContext): CommandSpec {
       ...SCHEDULING_OPTIONS,
     ],
     examples: [
-      { run: 'fac new Fix login timeout', explain: 'Create a task from one line; it starts when a slot is free' },
+      { run: NEW_TASK_EXAMPLE, explain: 'Create a task from one line; it starts when a slot is free' },
       {
         run: 'fac new "Fix login timeout\nSessions expire after 5 min; should be 30"',
         explain: 'Give the intake persona more to work with; the first line becomes the title',
@@ -120,7 +121,7 @@ function readBrief(context: CliContext, invocation: Invocation): string {
     return context.readFile(file);
   }
   if (text.trim() === '') {
-    throw new FactoryError('fac new needs the brief, e.g. fac new Fix login timeout');
+    throw new FactoryError(`fac new needs the brief, e.g. ${NEW_TASK_EXAMPLE}`);
   }
 
   return text;

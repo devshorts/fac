@@ -15,6 +15,9 @@ export function requireTaskTitle(raw: string, example: string): string {
 
 export const TASK_TITLE_MAX = 72;
 
+/** The one-line `fac new` call shown in examples and in the errors for a missing title or brief. */
+export const NEW_TASK_EXAMPLE = 'fac new Fix login timeout';
+
 /**
  * First non-empty line of `brief`, leading #s stripped, whitespace collapsed, cut to TASK_TITLE_MAX at a word boundary.
  * Throws a FactoryError that shows `example` when the brief has no text.

@@ -34,6 +34,11 @@ export function blankForm(form: BrainstormFlag): NewTaskForm {
   return { error: EMPTY_BRIEF_ERROR, ...brainstormFlag(form.brainstorm === true) };
 }
 
+/** The form after `newTask` threw; the flag stays so a retry sends the same input. */
+export function failedForm(form: BrainstormFlag, error: string): NewTaskForm {
+  return { error, ...brainstormFlag(form.brainstorm === true) };
+}
+
 export function toggleBrainstorm(form: NewTaskForm): NewTaskForm {
   const { initialText } = form;
 

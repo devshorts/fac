@@ -192,7 +192,7 @@ describe('TUI new-task form', () => {
     expect(handoff.runs.at(-1)?.at(-1)).toMatch(/T-003.*brief\.md$/);
   });
 
-  it('shows a newTask error in red and keeps taking keys', async () => {
+  it('keeps the typed text in the form when newTask fails, and enter retries', async () => {
     const h = await started();
 
     h.app.newTask.mockImplementationOnce(() => {
@@ -200,10 +200,43 @@ describe('TUI new-task form', () => {
     });
 
     await createTask(h, 'Add CSV export');
-
     await h.waitFor(frame => frame.includes('The base branch main has uncommitted changes.'));
-    expect(h.styledFrame().styleOf('The base branch main')?.fg).toBe(PALETTE.red);
-    await h.press('?');
-    await h.waitFor(frame => frame.includes('In the task list: queue'));
+    const failed = h.frame();
+    const errorStyle = h.styledFrame().styleOf('The base branch main')?.fg;
+    await h.press(KEYS.enter);
+
+    expect(failed).toContain('New task');
+    expect(failed).toContain('Add CSV export');
+    expect(errorStyle).toBe(PALETTE.red);
+    await h.waitFor(frame => frame.includes('Created T-003'));
+
+    expect(calls(h)).toEqual([
+      { brief: 'Add CSV export', after: [] },
+      { brief: 'Add CSV export', after: [] },
+    ]);
+
+    expect(h.frame()).not.toContain('New task');
+    await h.press('n');
+    await h.waitFor(frame => frame.includes('What should the task do?'));
+  });
+
+  it('keeps brainstorm mode on in the form after newTask fails', async () => {
+    const h = await started();
+
+    h.app.newTask.mockImplementationOnce(() => {
+      throw new Error('The base branch main has uncommitted changes.');
+    });
+
+    await h.press('n');
+    await h.type('Add CSV export');
+    await h.press(CTRL_B);
+    await h.waitFor(() => h.statusRow().includes('New task, brainstorm first'));
+
+    await h.press(KEYS.enter);
+    await h.waitFor(frame => frame.includes('uncommitted changes'));
+    await h.press(KEYS.enter);
+
+    await h.waitFor(() => h.statusRow().includes('Brainstorm mode on for T-003.'));
+    expect(calls(h).at(-1)).toEqual({ brief: 'Add CSV export', after: [], brainstorm: true });
   });
 });

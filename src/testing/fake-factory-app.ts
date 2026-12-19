@@ -43,7 +43,7 @@ import { formatAgyLogLine, formatClaudeLogLine, formatCommandLogLine } from '../
 import { AgyToolCalls, ClaudeToolCalls } from '../runners/tool-call-parsers.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
 import { SPLIT_EXAMPLE } from '../tasks/split-proposal.js';
-import { deriveTaskTitle } from '../tasks/task-title.js';
+import { deriveTaskTitle, NEW_TASK_EXAMPLE } from '../tasks/task-title.js';
 import { sampleChangeSet } from './changed-file-fixtures.js';
 import { FakeRunner } from './fake-runner.js';
 import { UnsuppliedFactoryApp } from './unsupplied-factory-app.js';
@@ -293,7 +293,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
       ...(input.brainstorm === undefined ? {} : { brainstorm: { untilStop: input.brainstorm } }),
     });
 
-    const title = input.title ?? deriveTaskTitle(input.brief, 'fac new Fix login timeout');
+    const title = input.title ?? deriveTaskTitle(input.brief, NEW_TASK_EXAMPLE);
     const created = { ...view, task: { ...view.task, title } };
     this.views = [...this.views, created];
 

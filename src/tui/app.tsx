@@ -177,7 +177,7 @@ export interface TuiAppProps {
   readonly mouse?: MouseModeControl;
   /** Ids the queue started just before launch; named on the first status line. */
   readonly startedFromQueue?: readonly string[];
-  /** URL of the live `fac web` server, read on every poll; undefined when none runs. */
+  /** URL of the live dashboard server (`fac web` or a TUI), read on every poll; undefined when none runs. */
   readonly dashboardUrl: () => string | undefined;
   /** Home directory, shown as ~ in the repo path; undefined shows the path in full. */
   readonly home?: string;
@@ -439,7 +439,7 @@ export function App({
   const changes = useWorktreeChanges({ app, view: current, refresh: changesRefresh, timers, onError: notifyError });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped fac web
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped dashboard server
   const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 

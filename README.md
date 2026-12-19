@@ -99,8 +99,10 @@ every task's decisions, newest first. A Claude session passes `--source skill` t
 `fac answer` and `fac done`; from your terminal they record `cli`, and the dashboard records `tui`.
 
 The line under the terminal dashboard's panes names the repo fac runs on, so several fac sessions are told apart.
-`fac web` opens a live, read-only dashboard of every task in the browser. While it runs, the terminal dashboard links to
-its URL on the line below the repo line; otherwise that line names the command. In a task's stage times, hover or focus a
+`fac web` opens a live, read-only dashboard of every task in the browser. The terminal dashboard starts the same server
+in its own process, unless one is already running for the repo, and stops it on exit; `tui: { web: false }` in
+`.factory/factory.yaml` turns this off. The line below the repo line links to the running dashboard's URL, or names
+`fac web` when none runs. In a task's stage times, hover or focus a
 segment to read what that run did and why it ran, or a dotted time to read why the stage was skipped.
 
 `fac help` lists every command; `fac help <command>` shows its options and examples.

@@ -33,7 +33,7 @@ export interface DashboardProps {
   readonly layout: DashboardLayout;
   /** The divider is grabbed; the borders that meet there show highlighted. */
   readonly dividerActive: boolean;
-  /** URL of the live `fac web` server; undefined when none runs. */
+  /** URL of the live dashboard server (`fac web` or a TUI); undefined when none runs. */
   readonly webUrl: string | undefined;
   /** The main checkout fac runs on (FactoryPaths.repoRoot). */
   readonly repoRoot: string;

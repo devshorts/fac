@@ -33,7 +33,7 @@ export class FactoryPaths {
     return path.join(this.factoryDir, 'tasks');
   }
 
-  /** URL and pid of the running `fac web` server; gitignored. */
+  /** URL and pid of the live dashboard server (`fac web` or a TUI); gitignored. */
   get webRecordFile(): string {
     return path.join(this.factoryDir, 'web.json');
   }

@@ -9,7 +9,7 @@ function valueSpans(url: string | undefined): Span[] {
 }
 
 /**
- * Where the web dashboard is: the URL of the live `fac web` server, or the command that starts one. The last column
+ * Where the web dashboard is: the URL of the live dashboard server (`fac web` or a TUI), or the command that starts one. The last column
  * stays blank, because a terminal joins a link that ends there to the text on the next row.
  */
 export function webDashboardLine(url: string | undefined, width: number): StyledLine {

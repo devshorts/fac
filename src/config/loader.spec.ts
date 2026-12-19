@@ -1105,6 +1105,28 @@ stages:
   });
 
   it.each([
+    { name: 'starts the web dashboard when tui is absent', yaml: '', web: true },
+    { name: 'starts the web dashboard for an empty tui', yaml: 'tui: {}\n', web: true },
+    { name: 'reads tui.web false', yaml: 'tui:\n  web: false\n', web: false },
+  ])('$name', ({ yaml, web }) => {
+    fixture.write('factory.yaml', `${WORKFLOW}${yaml}`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.tui.web).toBe(web);
+  });
+
+  it('rejects a tui.web that is not a boolean', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}tui:\n  web: sometimes\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toContainEqual(expect.objectContaining({ file: '.factory/factory.yaml', path: 'tui.web' }));
+  });
+
+  it.each([
     { name: 'runs claude /factory in the control tab for an empty tui', yaml: 'tui: {}\n', command: 'claude' },
     { name: 'reads tui.control.command', yaml: 'tui:\n  control:\n    command: myclaude\n', command: 'myclaude' },
   ])('$name', ({ yaml, command }) => {

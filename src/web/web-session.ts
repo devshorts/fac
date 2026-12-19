@@ -1,9 +1,8 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { WatchOptions } from './task-change-watcher.js';
 import type { WebHost } from './web-host.js';
 
-import { DEFAULT_WATCH, type WatchOptions } from './task-change-watcher.js';
-import { WebRecordFile } from './web-record-file.js';
-import { startWebServer } from './web-server.js';
+import { startOrReuseDashboard } from './web-dashboard.js';
 
 export interface WebSessionInput {
   app: FactoryAppApi;
@@ -33,31 +32,25 @@ function openBrowser(input: WebSessionInput, url: string): void {
  * serves until the host's stop signal; the record is removed on the way out.
  */
 export async function runWebSession(input: WebSessionInput): Promise<void> {
-  const { app, host } = input;
-  const records = new WebRecordFile(app.paths.webRecordFile, host.isPidAlive);
-  const live = records.readLive();
-  if (live !== undefined) {
-    input.out(`Dashboard already running: ${live.url}`);
-    openBrowser(input, live.url);
+  const dashboard = await startOrReuseDashboard({
+    app: input.app,
+    host: input.host,
+    port: input.port,
+    watch: input.watch,
+  });
+
+  if (dashboard.kind === 'reused') {
+    input.out(`Dashboard already running: ${dashboard.url}`);
+    openBrowser(input, dashboard.url);
 
     return;
   }
 
-  const server = await startWebServer({
-    app,
-    env: host.env,
-    port: input.port,
-    watch: input.watch ?? DEFAULT_WATCH,
-    assetsDir: host.assetsDir,
-  });
-
   try {
-    records.write({ url: server.url, pid: host.pid, startedAt: host.env.now().toISOString() });
-    input.out(`Dashboard: ${server.url}`);
-    openBrowser(input, server.url);
-    await host.untilStopped();
+    input.out(`Dashboard: ${dashboard.url}`);
+    openBrowser(input, dashboard.url);
+    await input.host.untilStopped();
   } finally {
-    await server.close();
-    records.removeIf(host.pid);
+    await dashboard.close();
   }
 }

@@ -26,11 +26,11 @@ import { runAttachedShell } from './process/attached-shell.js';
 import { ClosableOutput } from './process/closable-output.js';
 import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
 import { NodePtyLauncher } from './process/node-pty-launcher.js';
+import { onStopSignal } from './process/stop-signals.js';
 import { probePid } from './tasks/pid-lock-file.js';
 import { LinearTicketSource } from './tickets/linear-ticket-source.js';
 import { controlCommand } from './tui/control/control-session.js';
 import { launchTui } from './tui/launch-tui.js';
-import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
 
 const stdout = new ClosableOutput(process.stdout);
@@ -67,16 +67,7 @@ function readFile(file: string): string {
 
 /** Resolves on the first SIGINT or SIGTERM; the handlers replace Node's default exit so cleanup can run. */
 function untilStopped(): Promise<void> {
-  return new Promise(resolve => {
-    const stop = (): void => {
-      process.off('SIGINT', stop);
-      process.off('SIGTERM', stop);
-      resolve();
-    };
-
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
-  });
+  return new Promise(resolve => onStopSignal(resolve));
 }
 
 function webHost(opener: LinkOpener): WebHost {
@@ -110,6 +101,7 @@ function createContext(cwd: string): CliContext {
   const linkOpener = systemLinkOpener(process.platform, childEnvironment);
   const home = os.homedir();
   const userConfig = UserConfigPaths.resolve({ xdgConfigHome, home });
+  const web = webHost(linkOpener);
 
   return {
     io,
@@ -131,7 +123,7 @@ function createContext(cwd: string): CliContext {
         editor,
         linkOpener,
         ...launch,
-        dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
+        web,
         userConfig,
         home,
         control: {
@@ -154,7 +146,7 @@ function createContext(cwd: string): CliContext {
     writeFile: (file, content) => writeFileUnder(cwd, file, content),
     timers: systemTimerScheduler,
     exit: code => process.exit(code),
-    web: webHost(linkOpener),
+    web,
   };
 }
 

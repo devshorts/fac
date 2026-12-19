@@ -624,6 +624,8 @@ export const TuiSettingsSchema = z.strictObject({
   powerline: z.boolean().default(false),
   /** truecolor: fac's own colors. terminal: the terminal's ANSI colors and default foreground. */
   palette: TuiPaletteSchema.default('truecolor'),
+  /** Starts the web dashboard inside the TUI unless a live one is recorded in .factory/web.json; stops it on exit. */
+  web: z.boolean().default(true),
   control: ControlSessionSettingsSchema.prefault({}),
 });
 

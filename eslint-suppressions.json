@@ -9,22 +9,17 @@
       "count": 1
     }
   },
-  "src/cli/commands/tasks/everyday-commands.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
-  "src/cli/output/file-writer.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 3
-    }
-  },
   "src/cli/commands/gates/gate-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
   "src/cli/commands/inspect/graph-command.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 1
+    }
+  },
+  "src/cli/commands/inspect/stats-command.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
@@ -39,27 +34,17 @@
       "count": 1
     }
   },
-  "src/cli/output/log-printer.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 3
-    }
-  },
   "src/cli/commands/setup/onboard-command.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/program.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 3
-    }
-  },
-  "src/cli/commands/tasks/queue-commands.spec.ts": {
+  "src/cli/commands/tasks/everyday-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/commands/inspect/stats-command.spec.ts": {
+  "src/cli/commands/tasks/queue-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
@@ -69,14 +54,19 @@
       "count": 1
     }
   },
-  "src/config/shipped/default-stage-scripts.spec.ts": {
+  "src/cli/output/file-writer.spec.ts": {
     "test-isolation/no-shared-test-state": {
-      "count": 7
+      "count": 3
     }
   },
-  "src/config/stages/gate-note.spec.ts": {
+  "src/cli/output/log-printer.spec.ts": {
     "test-isolation/no-shared-test-state": {
-      "count": 1
+      "count": 3
+    }
+  },
+  "src/cli/program.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 3
     }
   },
   "src/config/init.spec.ts": {
@@ -94,49 +84,14 @@
       "count": 1
     }
   },
-  "src/engine/driver/branches/driver-base-refresher.spec.ts": {
+  "src/config/shipped/default-stage-scripts.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 7
+    }
+  },
+  "src/config/stages/gate-note.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
-    }
-  },
-  "src/engine/transitions/repair/driver-conflict-fix.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 3
-    }
-  },
-  "src/engine/driver/driver-inbox-reader.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
-  "src/engine/driver/driver-late-events.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
-  "src/engine/workflow/driver-sizing.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
-  "src/engine/driver/stage/driver-stage-executor.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
-  "src/engine/driver/driver-task-record.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 6
-    }
-  },
-  "src/engine/driver/driver.live.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 3
-    }
-  },
-  "src/engine/driver/driver.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 2
     }
   },
   "src/engine/app/factory-app-list-tasks.spec.ts": {
@@ -159,7 +114,52 @@
       "count": 1
     }
   },
+  "src/engine/driver/branches/driver-base-refresher.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 1
+    }
+  },
+  "src/engine/driver/driver-inbox-reader.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 1
+    }
+  },
+  "src/engine/driver/driver-late-events.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 1
+    }
+  },
+  "src/engine/driver/driver-task-record.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 6
+    }
+  },
+  "src/engine/driver/driver.live.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 3
+    }
+  },
+  "src/engine/driver/driver.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 2
+    }
+  },
+  "src/engine/driver/stage/driver-stage-executor.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 1
+    }
+  },
   "src/engine/tasks/queue/task-queue-service.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 1
+    }
+  },
+  "src/engine/transitions/repair/driver-conflict-fix.spec.ts": {
+    "test-isolation/no-shared-test-state": {
+      "count": 3
+    }
+  },
+  "src/engine/workflow/driver-sizing.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
@@ -464,7 +464,7 @@
   },
   "src/web/web-session.spec.ts": {
     "test-isolation/no-shared-test-state": {
-      "count": 6
+      "count": 4
     }
   }
 }

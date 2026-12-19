@@ -11,7 +11,7 @@ export const WebRecordSchema = z.strictObject({
 });
 export type WebRecord = z.infer<typeof WebRecordSchema>;
 
-/** .factory/web.json: the URL and pid of the running `fac web` server, so a second run reuses it. */
+/** .factory/web.json: the URL and pid of the live dashboard server (`fac web` or a TUI), so a second run reuses it. */
 export class WebRecordFile {
   constructor(
     private readonly file: string,

@@ -1,44 +1,37 @@
-import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { FactoryPaths } from '../paths/factory-paths.js';
-import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
-import { RecordingWebHost, type RecordingWebHostOptions } from '../testing/recording-web-host.js';
-import { WebRecordFile } from './web-record-file.js';
+import type { RecordingWebHost, RecordingWebHostOptions } from '../testing/recording-web-host.js';
+import type { WebRecordFile } from './web-record-file.js';
+
+import { DashboardFixture, FAST_WATCH, OTHER_LIVE_RECORD } from '../testing/dashboard-fixture.js';
 import { PortInUseError } from './web-server.js';
 import { runWebSession } from './web-session.js';
 
-const FAST_WATCH = { coalesceMs: 50, pollMs: 60_000 };
 const DASHBOARD_LINE = /^Dashboard: (http:\/\/127\.0\.0\.1:[1-9]\d*\/)$/;
 
 describe('runWebSession', () => {
-  let root: string;
-  let app: FakeFactoryApp;
+  let fixture: DashboardFixture;
   let out: string[];
   let err: string[];
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-web-session-'));
-    app = new FakeFactoryApp(new FactoryPaths(root), [taskView('T-001', { status: 'ready' })]);
-    fs.mkdirSync(app.paths.tasksDir, { recursive: true });
+    fixture = DashboardFixture.create();
     out = [];
     err = [];
   });
 
-  afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
   function host(options: Partial<RecordingWebHostOptions> = {}): RecordingWebHost {
-    return new RecordingWebHost({ assetsDir: root, ...options });
+    return fixture.host(options);
+  }
+
+  function records(): WebRecordFile {
+    return fixture.records();
   }
 
   function start(webHost: RecordingWebHost, options: { port?: number; open?: boolean } = {}): Promise<void> {
     return runWebSession({
-      app,
+      app: fixture.app,
       host: webHost,
       out: line => out.push(line),
       err: line => err.push(line),
@@ -46,10 +39,6 @@ describe('runWebSession', () => {
       open: options.open ?? false,
       watch: FAST_WATCH,
     });
-  }
-
-  function records(isPidAlive: (pid: number) => boolean = () => true): WebRecordFile {
-    return new WebRecordFile(app.paths.webRecordFile, isPidAlive);
   }
 
   function printedUrl(): string {
@@ -74,7 +63,7 @@ describe('runWebSession', () => {
     webHost.stop();
     await session;
 
-    expect(fs.existsSync(app.paths.webRecordFile)).toBe(false);
+    expect(fixture.recordExists()).toBe(false);
     await expect(fetch(url)).rejects.toThrow();
   });
 
@@ -101,9 +90,9 @@ describe('runWebSession', () => {
   });
 
   it('reuses a live server without binding, waiting or touching the record', async () => {
-    const live = { url: 'http://127.0.0.1:45678/', pid: 4242, startedAt: '2025-12-31T00:00:00.000Z' };
+    const live = OTHER_LIVE_RECORD;
     records().write(live);
-    const before = fs.readFileSync(app.paths.webRecordFile, 'utf8');
+    const before = fixture.recordBytes();
     const webHost = host();
 
     await start(webHost, { open: true });
@@ -111,11 +100,11 @@ describe('runWebSession', () => {
     expect(out).toEqual([`Dashboard already running: ${live.url}`]);
     expect(webHost.opened).toEqual([live.url]);
     expect(webHost.waits).toBe(0);
-    expect(fs.readFileSync(app.paths.webRecordFile, 'utf8')).toBe(before);
+    expect(fixture.recordBytes()).toBe(before);
   });
 
   it('replaces a stale record whose pid is dead', async () => {
-    records().write({ url: 'http://127.0.0.1:45678/', pid: 4242, startedAt: '2025-12-31T00:00:00.000Z' });
+    records().write(OTHER_LIVE_RECORD);
     const webHost = host({ isPidAlive: pid => pid !== 4242 });
     const session = start(webHost);
     await webHost.waiting;
@@ -136,7 +125,7 @@ describe('runWebSession', () => {
 
     webHost.stop();
     await session;
-    expect(fs.existsSync(app.paths.webRecordFile)).toBe(false);
+    expect(fixture.recordExists()).toBe(false);
   });
 
   it('rejects a taken port and writes no record', async () => {
@@ -153,7 +142,7 @@ describe('runWebSession', () => {
         `Port ${port} is already in use; choose another with --port <n> or omit --port.`
       );
 
-      expect(fs.existsSync(app.paths.webRecordFile)).toBe(false);
+      expect(fixture.recordExists()).toBe(false);
     } finally {
       await new Promise(resolve => blocker.close(resolve));
     }

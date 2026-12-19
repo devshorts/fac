@@ -185,6 +185,24 @@ describe('helpLines', () => {
     expect(start).toBeLessThan(text.indexOf('Task view: Chat input'));
   });
 
+  it('lists the Timing key in the tab bar and the Timing keys in their section', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const tabs = text.slice(text.indexOf('Task view: tab bar') + 1, text.indexOf('Task view: inside a tab'));
+    const start = text.indexOf('Task view: Timing');
+
+    expect(tabs.map(line => line.split(/ {2,}/))).toContainEqual([
+      'Z',
+      'Show the Timing tab, longest tool calls first',
+    ]);
+
+    expect(text.slice(start + 1, start + 5).map(line => line.split(/ {2,}/))).toEqual([
+      ['up/k', 'Scroll the tool calls up; at the top, focus the tab bar'],
+      ['down/j', 'Scroll the tool calls down'],
+      ['/', 'Find tool calls by tool name or input; enter keeps the search'],
+      ['esc', 'Clear the search, or focus the tab bar'],
+    ]);
+  });
+
   it('lists the approve prompt keys', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('In the approve prompt');
@@ -213,6 +231,7 @@ describe('helpLines', () => {
       'Task view: inside a tab',
       'Task view: Context',
       'Task view: Files',
+      'Task view: Timing',
       'Task view: Chat input',
       'In the approve prompt',
       'In the stage picker',

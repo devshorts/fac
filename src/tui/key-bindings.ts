@@ -80,6 +80,7 @@ export type CoreAction =
   | 'send-prompt'
   | 'show-log'
   | 'show-more'
+  | 'show-timing'
   | 'split-narrow'
   | 'split-reset'
   | 'split-widen'
@@ -114,8 +115,8 @@ export type KeyAction = CoreAction | FeatureAction;
 export type InputOnlyAction = 'form-submit-text' | 'send-file-chat' | 'send-message' | 'send-prompt';
 
 /**
- * The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Context list, Context reader, Files list,
- * Files diff, Files message input, Chat input, the gate's options, the prompt under them.
+ * The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Context list, Context reader, Timing list,
+ * Files list, Files diff, Files message input, Chat input, the gate's options, the prompt under them.
  */
 export type ViewKeyScope =
   | 'context'
@@ -128,7 +129,8 @@ export type ViewKeyScope =
   | 'overview'
   | 'reader'
   | 'tabs'
-  | 'text';
+  | 'text'
+  | 'timing';
 
 /** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
 export type TextKeyScope =
@@ -159,6 +161,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
   { id: 'context', heading: 'Task view: Context' },
   { id: 'files', heading: 'Task view: Files' },
+  { id: 'timing', heading: 'Task view: Timing' },
   { id: 'input', heading: 'Task view: Chat input' },
   { id: 'confirm', heading: 'In the approve prompt' },
   ...KEY_FEATURES.stagePicker.helpSections,
@@ -191,6 +194,7 @@ const GRAPH: readonly KeyScope[] = ['graph'];
 const DECISIONS: readonly KeyScope[] = ['decisions'];
 const INPUT: readonly KeyScope[] = ['input'];
 const FILES: readonly KeyScope[] = ['files'];
+const TIMING: readonly KeyScope[] = ['timing'];
 const DIFF: readonly KeyScope[] = ['diff'];
 const FILES_INPUT: readonly KeyScope[] = ['files-input'];
 const PROMPT: readonly KeyScope[] = ['prompt'];
@@ -202,7 +206,7 @@ const GATE_INPUT: readonly KeyScope[] = ['gate-input'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
 /** The scopes inside a view where tab is free. Overview steps through its cards, and Chat expands its tools. */
-const PANES: readonly KeyScope[] = ['text', 'context', 'reader', ...FILES, ...DIFF];
+const PANES: readonly KeyScope[] = ['text', 'context', 'reader', ...TIMING, ...FILES, ...DIFF];
 
 interface ConfirmRowsText {
   readonly scope: ConfirmScope;
@@ -509,6 +513,13 @@ const TAB_BAR_ROWS: readonly CoreBinding[] = [
     description: 'Show the Log tab at the end of the output',
     helpSection: 'tabs',
   },
+  {
+    action: 'show-timing',
+    scopes: VIEW_TASK_KEY_SCOPES,
+    keys: ['Z'],
+    description: 'Show the Timing tab, longest tool calls first',
+    helpSection: 'tabs',
+  },
 ];
 
 const INSIDE_TAB_ROWS: readonly CoreBinding[] = [
@@ -646,6 +657,40 @@ const CONTEXT_ROWS: readonly CoreBinding[] = [
 ];
 
 /** m is listed after the rows of both panes it works in, so the Files footer orders esc after it by hand. */
+const TIMING_ROWS: readonly CoreBinding[] = [
+  {
+    action: 'nav-up',
+    scopes: TIMING,
+    keys: ['up', 'k'],
+    description: 'Scroll the tool calls up; at the top, focus the tab bar',
+    footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
+    helpSection: 'timing',
+  },
+  {
+    action: 'nav-down',
+    scopes: TIMING,
+    keys: ['down', 'j'],
+    description: 'Scroll the tool calls down',
+    helpSection: 'timing',
+  },
+  {
+    action: 'search',
+    scopes: TIMING,
+    keys: ['/'],
+    description: 'Find tool calls by tool name or input; enter keeps the search',
+    footer: { label: 'search' },
+    helpSection: 'timing',
+  },
+  {
+    action: 'nav-back',
+    scopes: TIMING,
+    keys: ['esc'],
+    description: 'Clear the search, or focus the tab bar',
+    footer: { label: 'back to tabs' },
+    helpSection: 'timing',
+  },
+];
+
 const FILES_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-up',
@@ -1136,6 +1181,7 @@ export const KEY_BINDINGS: readonly KeyBinding<KeyAction>[] = [
   ...TAB_BAR_ROWS,
   ...INSIDE_TAB_ROWS,
   ...CONTEXT_ROWS,
+  ...TIMING_ROWS,
   ...FILES_ROWS,
   ...INPUT_ROWS,
   ...TASK_KEY_ROWS,

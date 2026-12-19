@@ -193,7 +193,7 @@ describe('KeyBindingSet.helpRows', () => {
       {
         key: 'a',
         description:
-          'Approve the gate the task waits on (asks first) (in tabs, overview, text, context, reader, files, diff)',
+          'Approve the gate the task waits on (asks first) (in tabs, overview, text, context, reader, timing, files, diff)',
       },
     ]);
 

@@ -16,6 +16,7 @@ import { OverviewTab } from './overview-tab.js';
 import { TaskViewHeaderView } from './task-view-header-view.js';
 import { focusedCard, withReaderFocused } from './task-view-state.js';
 import { shownTabIndex } from './task-view-tabs.js';
+import { timingEmptyText } from './timing-lines.js';
 import { ViewTabStrip } from './view-tab-strip.js';
 
 export interface TaskViewProps {
@@ -99,13 +100,14 @@ function ViewPanel(props: TaskViewProps & { readonly pane: ViewPaneFrame }) {
       );
     case 'brief':
     case 'log':
+    case 'timing':
       return (
         <Card focused={state.focus === 'panel'} width={panel.width} height={panel.height}>
           <TextViewport
             lines={lines}
             scroll={scroll}
             height={layout.textViewport}
-            emptyText={EMPTY_TEXT[view]}
+            emptyText={view === 'timing' ? timingEmptyText(state.timingSearch) : EMPTY_TEXT[view]}
             position
           />
         </Card>

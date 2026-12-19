@@ -6,8 +6,8 @@ import type { PendingConfirm } from './pending-confirm.js';
 /** Which screen App shows under any overlay. */
 export type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
 
-/** What the search input filters: the changed files of the Files tab, or the task list. */
-export type SearchTarget = 'changes' | 'tasks';
+/** What the search input filters: the changed files of the Files tab, the tool calls of the Timing tab, or the task list. */
+export type SearchTarget = 'changes' | 'tasks' | 'timing';
 
 /** What App itself keeps on top of the screen: an overlay, a line input, a search, a prompt to approve or to send answers, or the new-task form. */
 export type AppMode =

@@ -574,6 +574,7 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'next-pane': false,
   'prev-pane': false,
   'show-log': false,
+  'show-timing': false,
   'toggle-mouse': false,
   'toggle-task-graph': false,
   'cycle-sort': false,
@@ -717,6 +718,9 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     },
     'show-log': () => {
       controls.navigate('show-log');
+    },
+    'show-timing': () => {
+      controls.navigate('show-timing');
     },
     'toggle-mouse': () => {
       controls.toggleMouse();

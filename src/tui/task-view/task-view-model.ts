@@ -19,6 +19,7 @@ import { conversationOf, type ConversationSources } from '../../views/task-conve
 import { decisionLogLines } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
 import { scopesLabel, sessionLabel, sizeDetailLabel } from '../../views/task-labels.js';
+import { filterToolTimingRows, type ToolTimingRow } from '../../views/tool-timing.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { plainLine, span, type Span, type StyledLine } from '../text/styled-text.js';
@@ -26,6 +27,7 @@ import { labelledRow, wrapLines, wrapSpans } from '../text/word-wrap.js';
 import { chatLines } from './chat-lines.js';
 import { buildHeader, type TaskViewHeader } from './task-view-header.js';
 import { shownFile, type ViewState } from './task-view-state.js';
+import { timingLines } from './timing-lines.js';
 
 /** A labelled task fact the Links card shows after the links. */
 export interface TaskFact {
@@ -253,6 +255,7 @@ export interface TextTabContent {
   readonly files: readonly TaskFileLines[];
   readonly logTitle: string;
   readonly logLines: readonly string[];
+  readonly toolTimings: readonly ToolTimingRow[];
 }
 
 function logTabLines(content: TextTabContent, width: number): StyledLine[] {
@@ -271,9 +274,12 @@ function shownFileLines(state: Pick<ViewState, 'file' | 'tab'>, files: readonly 
   return shown === undefined ? [] : linesOfTaskFile(files, shown);
 }
 
-/** Lines of the scrollable text of `state.tab`; [] for Overview, Files, the gate and a log with no output. */
+/**
+ * Lines of the scrollable text of `state.tab`; [] for Overview, Files, the gate, a log with no output and Timing with no
+ * matching tool call.
+ */
 export function textTabLines(
-  state: Pick<ViewState, 'file' | 'tab' | 'toolsExpanded'>,
+  state: Pick<ViewState, 'file' | 'tab' | 'timingSearch' | 'toolsExpanded'>,
   content: TextTabContent,
   layout: TaskViewLayout
 ): StyledLine[] {
@@ -290,5 +296,7 @@ export function textTabLines(
       return renderMarkdown(shownFileLines(state, content.files), layout.context.readerWidth);
     case 'log':
       return logTabLines(content, layout.textWidth);
+    case 'timing':
+      return timingLines(filterToolTimingRows(content.toolTimings, state.timingSearch), layout.textWidth);
   }
 }

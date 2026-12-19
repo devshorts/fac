@@ -506,7 +506,7 @@ tabs:
   detail pane), `gate-tab` (the gate questions in the task view), `gate-tab-prompt` (the prompt under
   them), `gate-input` (your own answer to one), `gate-confirm` (the prompt before the answers are sent),
   `gate-talk` (the message input under the gate questions), `tabs`,
-  `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
+  `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the document you opened from it), `timing` (the Timing tab's list of tool calls), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
   task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, and `new-task-text`
   (the text input of the new-task form). A key changes only in the context you name,
@@ -599,7 +599,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                                                                                                                                   |
 | x                            | cancel (task view too): press twice; removes worktree, branch and PR. The first press names them; any other key, or a 3 s wait, aborts                                                                                                                            |
 | <, >, =                      | move the divider between the task list and the detail, or return it to where the layout puts it                                                                                                                                                                   |
-| left/h, right/l              | task view, tab bar: show the previous/next tab: Input (at a gate), Overview, Chat, Brief, Context, Files, Log                                                                                                                                                     |
+| left/h, right/l              | task view, tab bar: show the previous/next tab: Input (at a gate), Overview, Chat, Brief, Context, Files, Log, Timing                                                                                                                                             |
 | down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                                                                                                                                               |
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                                                                                                                                       |
 | tab, shift+tab               | Overview: focus the next or previous card: Stage times, Sent back reason, Now, Changes, Links, Decisions, Brief                                                                                                                                                   |
@@ -610,12 +610,14 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | up/k, down/j, right/l, enter | Files: pick a changed file or a folder, then right/l or enter shows the diff, or expands or enters the folder; esc clears the search, then returns to the tab bar                                                                                                 |
 | space                        | Files: collapse or expand the selected folder                                                                                                                                                                                                                     |
 | /                            | Files: find changed files by path as you type; enter keeps the search, esc clears it                                                                                                                                                                              |
+| up/k, down/j, /              | Timing: scroll the tool calls; / finds them by tool name or input as you type, enter keeps the search, esc clears it, then returns to the tab bar                                                                                                                 |
 | [, ]                         | Files, in a diff: select the previous or next hunk                                                                                                                                                                                                                |
 | e                            | Files, in a diff: show more lines of a long diff                                                                                                                                                                                                                  |
 | u                            | Files and Overview: read the changes from git again                                                                                                                                                                                                               |
 | m                            | Files: ask the agent about the selected lines; enter sends, esc closes the input (the draft stays)                                                                                                                                                                |
 | enter, up/down, tab, esc     | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, shift+tab focuses the previous pane, esc leaves the input (the draft stays)                                                                                     |
 | L                            | task view: show the Log tab at the end of the output                                                                                                                                                                                                              |
+| Z                            | task view: show the Timing tab, longest tool calls first                                                                                                                                                                                                          |
 | M                            | mouse mode on or off                                                                                                                                                                                                                                              |
 | V                            | switch text inputs between vim and plain editing for this session; `editMode` in config.yaml sets the mode fac starts in                                                                                                                                          |
 | E                            | ask an agent to change the layout; while it works, stop it. Type the change on the status row: enter sends, esc cancels                                                                                                                                           |
@@ -741,6 +743,8 @@ The tabs:
   uncommitted edits. `m` sends the agent a message about the selected lines. A folder collapsed with `space`
   shows how many changed files it hides, and a `/` search shows its matches in collapsed folders too.
 - Log: the output of the latest run, under a title that names the model and effort of a persona run.
+- Timing: every tool call of the task's runs, longest first, with its duration and stage. Calls still running, and
+  calls in logs written before fac stamped them, show `-` and come last.
 
 Every screen re-lays out when the terminal is resized.
 

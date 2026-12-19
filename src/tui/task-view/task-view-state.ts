@@ -11,7 +11,14 @@ export const NO_TASK_FILES = 'No task files yet.';
 export const FOLLOW = Number.POSITIVE_INFINITY;
 
 /** The views that each fill a pane of a tab, by widget id. */
-export const SINGLE_VIEWS = ['chat', 'brief', 'context', 'files', 'log'] as const satisfies readonly WidgetId[];
+export const SINGLE_VIEWS = [
+  'chat',
+  'brief',
+  'context',
+  'files',
+  'log',
+  'timing',
+] as const satisfies readonly WidgetId[];
 export type SingleView = (typeof SINGLE_VIEWS)[number];
 
 /** The label of the tab that holds the gate questions. */
@@ -27,7 +34,7 @@ export type ViewTab = SingleView | 'gate' | 'overview';
 export const CHANGE_LINE_CAP = 500;
 
 /**
- * tabs: the tab bar. panel: inside Overview/Brief/Log, the Context or Files list, or the gate's options. reader: the
+ * tabs: the tab bar. panel: inside Overview/Brief/Log/Timing, the Context or Files list, or the gate's options. reader: the
  * Context reader or the Files diff. input: the Chat input, the Files message input or the prompt under the gate questions.
  */
 export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
@@ -35,7 +42,7 @@ export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
 export interface ViewState {
   readonly tab: ViewTab;
   readonly focus: FocusLevel;
-  /** First line shown of the scrollable text of `tab` (Brief, Log, Chat history, Context reader, Files diff); 0 = top, FOLLOW = bottom. */
+  /** First line shown of the scrollable text of `tab` (Brief, Log, Timing, Chat history, Context reader, Files diff); 0 = top, FOLLOW = bottom. */
   readonly scroll: number;
   /** `scroll` of the other views of the shown tab, kept while they do not have the keys; the entry for `tab` is ignored. */
   readonly parked: Readonly<Partial<Record<SingleView, number>>>;
@@ -61,6 +68,8 @@ export interface ViewState {
   readonly pinnedHunk: ChangedHunk | undefined;
   /** Files: diff rows shown of the selected file. */
   readonly diffLimit: number;
+  /** Timing: trimmed search text; '' for none. */
+  readonly timingSearch: string;
   /** Chat: tool runs expanded. */
   readonly toolsExpanded: boolean;
   /**
@@ -94,6 +103,7 @@ export const INITIAL_VIEW: ViewState = {
   hunk: 0,
   pinnedHunk: undefined,
   diffLimit: CHANGE_LINE_CAP,
+  timingSearch: '',
   toolsExpanded: false,
   cardScroll: perCard(({ follows }) => (follows ? FOLLOW : undefined)),
 };

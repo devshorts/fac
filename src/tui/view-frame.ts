@@ -149,6 +149,8 @@ export function viewPanes(pane: PaneFrame): Partial<Record<PaneId, PaneContent>>
       return { 'brief-text': text };
     case 'log':
       return { 'log-text': text };
+    case 'timing':
+      return { 'timing-text': text };
   }
 }
 
@@ -225,6 +227,7 @@ function viewPaneFrame(view: SingleView, panel: Box, request: PaneRequest): Buil
     files: data.files,
     logTitle: detail.logTitle,
     logLines: detail.logLines,
+    toolTimings: data.toolTimings,
   };
 
   const lines = textTabLines(state, content, layout);

@@ -6,11 +6,14 @@ import type { TaskFileLines } from '../../views/task-artifacts.js';
 
 import { readConversation } from '../../views/task-conversation.js';
 import { readTaskFileLines } from '../../views/task-files.js';
+import { type ToolTimingRow, toolTimingRows } from '../../views/tool-timing.js';
 import { buildTaskViewModel, type TaskViewModel } from './task-view-model.js';
 
 export interface TaskViewData {
   readonly model: TaskViewModel;
   readonly files: readonly TaskFileLines[];
+  /** toolTimingRows of the task's runs, longest first. */
+  readonly toolTimings: readonly ToolTimingRow[];
 }
 
 export interface TaskViewDataRequest {
@@ -40,5 +43,5 @@ export function readTaskViewData({ app, chats, links, view, files, boardLinks }:
     boardLinks,
   });
 
-  return { model, files: fileTexts };
+  return { model, files: fileTexts, toolTimings: toolTimingRows(chats.read(taskId, view.task.runs)) };
 }

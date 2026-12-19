@@ -34,6 +34,7 @@ export type PaneId =
   | 'files-list'
   | 'gate-panel'
   | 'log-text'
+  | 'timing-text'
   | OverviewPaneId;
 
 export type OverviewPaneId = `overview-${OverviewCard}`;
@@ -60,6 +61,7 @@ const VIEW_OF_PANE: Readonly<Record<Exclude<PaneId, OverviewPaneId>, Exclude<Vie
   'files-list': 'files',
   'gate-panel': 'gate',
   'log-text': 'log',
+  'timing-text': 'timing',
 };
 
 /** The task view's view that draws the pane; undefined for a pane of the dashboard. */
@@ -213,7 +215,7 @@ function chatRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
 function textRegions(
   { panel, textViewport }: TaskViewLayout,
   panes: PaneContents,
-  pane: 'brief-text' | 'log-text'
+  pane: 'brief-text' | 'log-text' | 'timing-text'
 ): HitRegion[] {
   return [paneRegion(panel, pane), ...paneLinks(panes, pane, { origin: panelBodyOrigin(panel), height: textViewport })];
 }
@@ -368,6 +370,8 @@ function viewRegions(
       return textRegions(layout, contents, 'brief-text');
     case 'log':
       return textRegions(layout, contents, 'log-text');
+    case 'timing':
+      return textRegions(layout, contents, 'timing-text');
     case 'context':
       return contextRegions({ layout, state, fileCount, panes: contents });
     case 'files':

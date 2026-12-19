@@ -20,12 +20,26 @@ import { activateView, ENTRY_FOCUS, paneState, withPaneState } from './task-view
 import { clampScroll, FOLLOW, type SingleView, type ViewState, type ViewTab } from './task-view-state.js';
 import { shownCards, shownTab, shownTabIndex, showTab, showView, stepPane, tabHoldsView } from './task-view-tabs.js';
 
-/** show-log opens the Log view at the end of the output. next-pane and prev-pane do nothing on a tab with one pane. */
+/**
+ * show-log opens the Log view at the end of the output; show-timing opens the Timing view at the top. next-pane and
+ * prev-pane do nothing on a tab with one pane.
+ */
 export type FocusKey =
-  'down' | 'esc' | 'left' | 'next-card' | 'next-pane' | 'prev-card' | 'prev-pane' | 'right' | 'show-log' | 'tab' | 'up';
+  | 'down'
+  | 'esc'
+  | 'left'
+  | 'next-card'
+  | 'next-pane'
+  | 'prev-card'
+  | 'prev-pane'
+  | 'right'
+  | 'show-log'
+  | 'show-timing'
+  | 'tab'
+  | 'up';
 
 /** The keys whose effect depends on the focus level. */
-type LevelKey = Exclude<FocusKey, 'next-pane' | 'prev-pane' | 'show-log'>;
+type LevelKey = Exclude<FocusKey, 'next-pane' | 'prev-pane' | 'show-log' | 'show-timing'>;
 
 /** Lines and visible rows of an Overview card, and the first line it shows. */
 export interface CardSize {
@@ -128,6 +142,7 @@ function enterPanel(state: ViewState, tabs: TaskViewTabs): ViewState {
     case 'files':
     case 'gate':
     case 'log':
+    case 'timing':
       return { ...state, focus: ENTRY_FOCUS[state.tab] };
   }
 }
@@ -280,9 +295,20 @@ function stepChangeList(state: ViewState, key: LevelKey, { changeRows }: FocusCo
   }
 }
 
+function escPanel(state: ViewState): ViewState {
+  if (state.tab === 'files' && state.changeSearch !== '') {
+    return searchChanges(state, '');
+  }
+  if (state.tab === 'timing' && state.timingSearch !== '') {
+    return { ...state, timingSearch: '', scroll: 0 };
+  }
+
+  return { ...state, focus: 'tabs' };
+}
+
 function stepPanel(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   if (key === 'esc') {
-    return state.tab === 'files' && state.changeSearch !== '' ? searchChanges(state, '') : { ...state, focus: 'tabs' };
+    return escPanel(state);
   }
   switch (state.tab) {
     case 'overview':
@@ -296,6 +322,7 @@ function stepPanel(state: ViewState, key: LevelKey, context: FocusContext): View
     case 'brief':
     case 'chat':
     case 'log':
+    case 'timing':
       return stepTextPanel(state, key, context);
   }
 }
@@ -339,10 +366,17 @@ function showLog(state: ViewState, tabs: TaskViewTabs): ViewState {
   return state.focus === 'input' ? state : showView(state, tabs, { view: 'log', scroll: FOLLOW });
 }
 
+function showTiming(state: ViewState, tabs: TaskViewTabs): ViewState {
+  return state.focus === 'input' ? state : showView(state, tabs, { view: 'timing', scroll: 0 });
+}
+
 /** Pure; see the transition table in plan.md. Unlisted (level, key) pairs return the state unchanged. */
 export function stepFocus(state: ViewState, key: FocusKey, context: FocusContext): FocusStep {
   if (key === 'show-log') {
     return { state: showLog(state, context.tabs), closeView: false };
+  }
+  if (key === 'show-timing') {
+    return { state: showTiming(state, context.tabs), closeView: false };
   }
   if (key === 'next-pane' || key === 'prev-pane') {
     return { state: stepPane(state, key === 'next-pane' ? 1 : -1, context.tabs), closeView: false };
@@ -367,6 +401,7 @@ const PANEL_SCOPES: Readonly<Record<ViewTab, ViewKeyScope>> = {
   files: 'files',
   gate: 'gate-tab',
   log: 'text',
+  timing: 'timing',
 };
 
 const INPUT_SCOPES: Partial<Record<ViewTab, ViewKeyScope>> = { files: 'files-input', gate: 'gate-tab-prompt' };
@@ -397,6 +432,7 @@ export function gateTabFocus({ focus, tab }: Pick<ViewState, 'focus' | 'tab'>, h
 const PANE_FOCUS: Partial<Record<PaneId, ViewState['focus']>> = {
   'brief-text': 'panel',
   'log-text': 'panel',
+  'timing-text': 'panel',
   'context-reader': 'reader',
   'chat-history': 'input',
   'chat-input': 'input',
@@ -417,6 +453,7 @@ function wheelPane(
   switch (pane) {
     case 'brief-text':
     case 'log-text':
+    case 'timing-text':
     case 'chat-history':
     case 'context-reader':
     case 'files-diff':

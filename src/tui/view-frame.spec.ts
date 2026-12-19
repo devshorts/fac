@@ -72,7 +72,7 @@ function viewData(events: InboxEvent[] = []): TaskViewData {
     taskDir: '/repo/.factory/tasks/T-001',
   });
 
-  return { model, files };
+  return { model, files, toolTimings: [] };
 }
 
 const DETAIL: TaskDetailData = {

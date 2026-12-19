@@ -198,6 +198,7 @@ const EDIT_MODE_NOTICES: Record<EditMode, string> = {
 
 const LIST_SCREEN: Screen = { kind: 'list' };
 const NO_LOG_NOTICE = 'The layout has no Log view.';
+const NO_TIMING_NOTICE = 'The layout has no Timing view.';
 const NO_DIVIDER_NOTICE = 'Widen the terminal to move the divider.';
 
 function detailHiddenNotice(rowsForDetail: number): string {
@@ -725,6 +726,11 @@ export function App({
 
       return;
     }
+    if (key === 'show-timing' && !holdsView(tabs, 'timing')) {
+      notify(NO_TIMING_NOTICE);
+
+      return;
+    }
     const step = stepFocus(frame.shown, key, frame.focus);
     if (step.closeView) {
       setScreen(LIST_SCREEN);
@@ -784,6 +790,22 @@ export function App({
       setDetailScroll(undefined);
     }
     setSelectedId(nextId);
+  };
+
+  /** The Timing tool calls while that tab is shown, else the Files changes while Files is on screen, else the task list. */
+  const searchTarget = (): SearchTarget => {
+    if (frame?.shown.tab === 'timing') {
+      return 'timing';
+    }
+
+    return frame?.files === undefined ? 'tasks' : 'changes';
+  };
+
+  /** Filters the tool calls of the Timing tab as the search is typed; does nothing once the task view is gone. */
+  const changeTimingSearch = (text: string) => {
+    if (frame !== undefined) {
+      setViewState({ ...frame.shown, timingSearch: text.trim(), scroll: 0 });
+    }
   };
 
   /** Filters the changed files as the search is typed; does nothing once the task view is gone. */
@@ -928,7 +950,7 @@ export function App({
     },
     openSearch: () => {
       setPromptFocus(NO_PROMPT);
-      setMode({ kind: 'search', target: frame?.files === undefined ? 'tasks' : 'changes' });
+      setMode({ kind: 'search', target: searchTarget() });
     },
     clearSearch: () => {
       if (search.length > 0) {
@@ -1462,10 +1484,16 @@ export function App({
     />
   );
 
-  const searchOf = (target: SearchTarget) =>
-    target === 'changes'
-      ? { initialText: shown.changeSearch, onChange: changeFileSearch }
-      : { initialText: search, onChange: changeSearch };
+  const searchOf = (target: SearchTarget) => {
+    switch (target) {
+      case 'changes':
+        return { initialText: shown.changeSearch, onChange: changeFileSearch };
+      case 'timing':
+        return { initialText: shown.timingSearch, onChange: changeTimingSearch };
+      case 'tasks':
+        return { initialText: search, onChange: changeSearch };
+    }
+  };
 
   const statusContent = (): ReactNode => {
     if (mode.kind === 'confirm') {
@@ -1578,7 +1606,7 @@ export function App({
     );
   };
 
-  const clearsFileSearch = scope === 'files' && searchingChanges;
+  const clearsSearch = (scope === 'files' && searchingChanges) || (scope === 'timing' && shown.timingSearch !== '');
 
   return (
     <KeyBindingsProvider keyBindings={keyBindings}>
@@ -1591,7 +1619,7 @@ export function App({
             scope={scope}
             inputEmpty={promptActive && isEmptyDraft(promptDraft)}
             pauseEffect={pauseKeyFooterEffect(current)}
-            labels={{ ...promptLabels(route), ...(clearsFileSearch ? { 'nav-back': 'clear search' } : {}) }}
+            labels={{ ...promptLabels(route), ...(clearsSearch ? { 'nav-back': 'clear search' } : {}) }}
             {...gateFooter({
               mode: mode.kind,
               scope,

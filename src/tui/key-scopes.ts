@@ -7,6 +7,7 @@
  * gate-talk: the message input under the gate's questions in the detail pane.
  * confirm: the "Approve <stage> for <id>?" prompt. help: the ? overlay.
  * context: the list of task folder documents in the task view. reader: the document opened from it.
+ * timing: the Timing tab's list of tool calls.
  * files: the list of files the task changed. diff: the selected file's diff. files-input: the message input under it.
  * graph: the graph overlay, with its workflow and files tabs.
  * decisions: the decisions overlay, with its task filter.
@@ -28,6 +29,7 @@ export const KEY_SCOPES = [
   'text',
   'context',
   'reader',
+  'timing',
   'files',
   'diff',
   'files-input',
@@ -51,6 +53,7 @@ export const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = [
   'text',
   'context',
   'reader',
+  'timing',
   'files',
   'diff',
 ];

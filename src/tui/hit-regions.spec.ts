@@ -94,6 +94,7 @@ function regionsFor(
       case 'context':
       case 'files':
       case 'log':
+      case 'timing':
         return { kind: 'view', view: tab, layout, state: view, contents };
     }
   };
@@ -196,7 +197,7 @@ describe('taskViewRegions', () => {
   it('moves the tabs and the panel up one row when the header has no note', () => {
     const layout = taskViewLayout({ panel: taskPanelBox({ columns: 100, rows: 40 }, 2), fileNames: [] });
 
-    for (const tab of ['overview', 'chat', 'context', 'files', 'log'] as const) {
+    for (const tab of ['overview', 'chat', 'context', 'files', 'log', 'timing'] as const) {
       const regions = regionsFor({ tab }, { layout, headerRows: 2 });
 
       expect(hitTest(regions, { x: 1, y: 2 })).toEqual({ kind: 'tab', tab: 0 });

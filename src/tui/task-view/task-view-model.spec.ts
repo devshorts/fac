@@ -416,6 +416,10 @@ describe('textTabLines', () => {
     ],
     logTitle: 'Log: plan (r1)',
     logLines: ['started'],
+    toolTimings: [
+      { runId: 'r1', stage: 'plan', summary: 'Read brief.md', durationMs: 40 },
+      { runId: 'r1', stage: 'plan', summary: 'Bash pnpm test', durationMs: 2400 },
+    ],
   };
 
   it('renders Brief and the selected file as markdown', () => {
@@ -434,5 +438,11 @@ describe('textTabLines', () => {
     expect(lines.map(lineText)).toEqual(['Log: plan (r1)', 'started']);
     expect(lines[0]?.spans[0]?.tone).toBe('dim');
     expect(textTabLines({ ...INITIAL_VIEW, tab: 'log' }, { ...content, logLines: [] }, layout)).toEqual([]);
+  });
+
+  it('lists the tool calls that match the Timing search', () => {
+    const lines = textTabLines({ ...INITIAL_VIEW, tab: 'timing', timingSearch: 'pnpm' }, content, layout);
+
+    expect(lines.map(lineText)).toEqual(['   2.4s  plan  Bash pnpm test']);
   });
 });

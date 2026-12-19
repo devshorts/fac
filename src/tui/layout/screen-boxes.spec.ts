@@ -216,6 +216,7 @@ describe('screenBoxes', () => {
       [3, 'context', 'taskView.children.3.node'],
       [4, 'files', 'taskView.children.4.node'],
       [5, 'log', 'taskView.children.5.node'],
+      [6, 'timing', 'taskView.children.6.node'],
     ]);
 
     expect(boxes.dividers.map(({ tab, split, direction }) => [tab, split, direction])).toEqual([

@@ -112,10 +112,10 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     expected: { tab: 'overview', focus: 'tabs' },
   },
   {
-    name: 'tab bar + right on Log stays',
-    state: at({ tab: 'log' }),
+    name: 'tab bar + right on Timing stays',
+    state: at({ tab: 'timing' }),
     key: 'right',
-    expected: { tab: 'log', focus: 'tabs' },
+    expected: { tab: 'timing', focus: 'tabs' },
   },
   {
     name: 'tab bar + left resets the scroll of the new tab',
@@ -410,6 +410,36 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     key: 'show-log',
     expected: { tab: 'chat', focus: 'input' },
   },
+  {
+    name: 'Z opens the Timing tab at the top',
+    state: at({ tab: 'context', focus: 'reader', scroll: 3 }),
+    key: 'show-timing',
+    expected: { tab: 'timing', focus: 'panel', scroll: 0 },
+  },
+  {
+    name: 'Z does nothing in the Chat input',
+    state: at({ tab: 'chat', focus: 'input' }),
+    key: 'show-timing',
+    expected: { tab: 'chat', focus: 'input' },
+  },
+  {
+    name: 'Timing + esc clears the search and keeps the focus',
+    state: at({ tab: 'timing', focus: 'panel', timingSearch: 'pnpm', scroll: 4 }),
+    key: 'esc',
+    expected: { tab: 'timing', focus: 'panel', timingSearch: '', scroll: 0 },
+  },
+  {
+    name: 'Timing + esc without a search focuses the tab bar',
+    state: at({ tab: 'timing', focus: 'panel' }),
+    key: 'esc',
+    expected: { tab: 'timing', focus: 'tabs' },
+  },
+  {
+    name: 'Timing + down scrolls the tool calls',
+    state: at({ tab: 'timing', focus: 'panel' }),
+    key: 'down',
+    expected: { tab: 'timing', focus: 'panel', scroll: 1 },
+  },
 ];
 
 describe('stepFocus', () => {
@@ -581,6 +611,7 @@ describe('viewKeyScope', () => {
     { state: at({ focus: 'panel' }), expected: 'overview' },
     { state: at({ tab: 'brief', focus: 'panel' }), expected: 'text' },
     { state: at({ tab: 'log', focus: 'panel' }), expected: 'text' },
+    { state: at({ tab: 'timing', focus: 'panel' }), expected: 'timing' },
     { state: at({ tab: 'context', focus: 'panel' }), expected: 'context' },
     { state: at({ tab: 'context', focus: 'reader' }), expected: 'reader' },
     { state: at({ tab: 'chat', focus: 'input' }), expected: 'input' },

@@ -35,10 +35,18 @@ const CARDS = ['Cards', row(column(pane('decisions'), pane('now')), pane('links'
 
 describe('taskViewTabs', () => {
   it('reads the default tabs, with the Overview cards in tree order', () => {
-    expect(DEFAULT_TABS.map(tab => tab.label)).toEqual(['Overview', 'Chat', 'Brief', 'Context', 'Files', 'Log']);
+    expect(DEFAULT_TABS.map(tab => tab.label)).toEqual([
+      'Overview',
+      'Chat',
+      'Brief',
+      'Context',
+      'Files',
+      'Log',
+      'Timing',
+    ]);
 
     expect(DEFAULT_TABS.slice(1).map(tab => tab.panes)).toEqual(
-      ['chat', 'brief', 'context', 'files', 'log'].map(view => [
+      ['chat', 'brief', 'context', 'files', 'log', 'timing'].map(view => [
         { kind: 'view', view, node: { type: 'pane', widget: view } },
       ])
     );
@@ -281,6 +289,7 @@ describe('tabStripCells', () => {
       { tab: 3, label: 'Context (9)', start: 26, width: 13 },
       { tab: 4, label: 'Files', start: 40, width: 7 },
       { tab: 5, label: 'Log', start: 48, width: 5 },
+      { tab: 6, label: 'Timing', start: 54, width: 8 },
     ]);
   });
 

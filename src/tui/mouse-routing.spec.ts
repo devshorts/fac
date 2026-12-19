@@ -83,7 +83,7 @@ function viewFrame(viewState: ViewState, tabs: TaskViewTabs = DEFAULT_TABS): Vie
   });
 
   return buildViewFrame({
-    data: { model, files },
+    data: { model, files, toolTimings: [] },
     detail: { resumeCommand: undefined, files: fileNames, logTitle: 'Log', logLines: [] },
     tabs: viewState.tab === 'gate' ? withGateTab(tabs) : tabs,
     viewState,

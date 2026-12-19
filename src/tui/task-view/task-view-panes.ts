@@ -9,6 +9,7 @@ export const ENTRY_FOCUS: Readonly<Record<ViewTab, FocusLevel>> = {
   files: 'panel',
   gate: 'panel',
   log: 'panel',
+  timing: 'panel',
 };
 
 /** The scroll of a view without the keys: where it was, else Chat at its end and the rest at the top. */

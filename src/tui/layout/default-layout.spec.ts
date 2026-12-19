@@ -22,14 +22,22 @@ describe('DEFAULT_LAYOUT', () => {
   });
 
   it("has today's tabs in order", () => {
-    expect(defaultTabs().map(tab => tab.label)).toEqual(['Overview', 'Chat', 'Brief', 'Context', 'Files', 'Log']);
+    expect(defaultTabs().map(tab => tab.label)).toEqual([
+      'Overview',
+      'Chat',
+      'Brief',
+      'Context',
+      'Files',
+      'Log',
+      'Timing',
+    ]);
   });
 
   it("has today's cards on Overview and one widget on each other tab", () => {
     const [overview = [], ...others] = defaultTabs().map(tab => widgetsIn(tab.node));
 
     expect(overview).toEqual(['stage-times', 'sent-back', 'now', 'changes', 'links', 'decisions', 'brief-card']);
-    expect(others).toEqual([['chat'], ['brief'], ['context'], ['files'], ['log']]);
+    expect(others).toEqual([['chat'], ['brief'], ['context'], ['files'], ['log'], ['timing']]);
   });
 
   it('survives a JSON round trip', () => {

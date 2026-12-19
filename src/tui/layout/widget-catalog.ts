@@ -18,6 +18,7 @@ export const WIDGET_IDS = [
   'context',
   'files',
   'log',
+  'timing',
 ] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 
@@ -106,6 +107,7 @@ export const WIDGETS: WidgetCatalog = {
     views: [{ name: 'diff', minColumns: 40, minRows: 9 }],
   },
   log: textTab('The output of the latest run.'),
+  timing: textTab('Every tool call of the task, longest first.'),
 };
 
 /** The view the pane names, else the widget's default. */

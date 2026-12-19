@@ -20,6 +20,7 @@ export type HelpSectionId =
   | 'stage-pick'
   | 'tabs'
   | 'task-actions'
+  | 'timing'
   | 'views';
 
 export interface HelpSection {

@@ -45,6 +45,7 @@ export const DEFAULT_LAYOUT: UiLayout = {
       { label: 'Context', node: { type: 'pane', widget: 'context' } },
       { label: 'Files', node: { type: 'pane', widget: 'files' } },
       { label: 'Log', node: { type: 'pane', widget: 'log' } },
+      { label: 'Timing', node: { type: 'pane', widget: 'timing' } },
     ],
   },
 };

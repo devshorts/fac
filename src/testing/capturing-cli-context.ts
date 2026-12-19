@@ -5,7 +5,7 @@ import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import type { TicketSource } from '../tickets/ticket-source.js';
 import type { WebHost } from '../web/web-host.js';
 
-import { writeFileUnder } from '../cli/file-writer.js';
+import { writeFileUnder } from '../cli/output/file-writer.js';
 import { ManualTimerScheduler } from './manual-timer-scheduler.js';
 
 /** A CliContext over a ready app that keeps everything written to stdout and stderr and writes real files under `cwd`. */

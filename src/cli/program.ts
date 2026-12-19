@@ -13,14 +13,19 @@ import {
   Invocation,
   registerCommand,
 } from './command-spec.js';
-import { evalsCommand } from './evals-command.js';
-import { everydayCommands } from './everyday-commands.js';
-import { helpCommand } from './help-command.js';
-import { inspectCommands } from './inspect-commands.js';
-import { internalCommands } from './internal-commands.js';
-import { createTaskFromLinear, LINEAR_OPTIONS, rejectBeforeCommand, requireLinear } from './linear-option.js';
-import { queueCommand } from './queue-commands.js';
-import { steeringCommands } from './steering-commands.js';
+import { helpCommand } from './commands/help-command.js';
+import { inspectCommands } from './commands/inspect/inspect-commands.js';
+import { internalCommands } from './commands/internal-commands.js';
+import { evalsCommand } from './commands/setup/evals-command.js';
+import { everydayCommands } from './commands/tasks/everyday-commands.js';
+import {
+  createTaskFromLinear,
+  LINEAR_OPTIONS,
+  rejectBeforeCommand,
+  requireLinear,
+} from './commands/tasks/linear-option.js';
+import { queueCommand } from './commands/tasks/queue-commands.js';
+import { steeringCommands } from './commands/tasks/steering-commands.js';
 
 const HOW_IT_WORKS = `
 How it works:

@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import type { StageTimeline } from '../views/stage-timeline.js';
 import type { StageTimelineDrawing, StageTimelineView } from './task-view/stage-timeline-view.js';
 
-import { formatTaskStats } from '../cli/stats-command.js';
+import { formatTaskStats } from '../cli/commands/inspect/stats-command.js';
 import { type FactoryConfig, WorkflowSchema } from '../config/schema.js';
 import { type TaskState, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { taskView, type TaskViewOptions, tuiTestConfig } from '../testing/fake-factory-app.js';

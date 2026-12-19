@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { formatPersonas } from '../cli/inspect-commands.js';
+import { formatPersonas } from '../cli/commands/inspect/inspect-commands.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { initFactory, packageDefaultsDir } from './init.js';
 import { loadFactoryConfig } from './loader.js';

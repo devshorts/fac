@@ -9,7 +9,7 @@ import type { CliContext, CliIo } from './cli/cli-context.js';
 import type { FactoryAppApi, ResumeTarget } from './engine/engine-contracts.js';
 import type { WebHost } from './web/web-host.js';
 
-import { writeFileUnder } from './cli/file-writer.js';
+import { writeFileUnder } from './cli/output/file-writer.js';
 import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
 import { lowEffortWarnings } from './config/stages/low-effort.js';

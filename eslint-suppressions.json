@@ -4,47 +4,47 @@
       "count": 7
     }
   },
-  "src/cli/decisions-command.spec.ts": {
+  "src/cli/commands/gates/decisions-command.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/everyday-commands.spec.ts": {
+  "src/cli/commands/tasks/everyday-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/file-writer.spec.ts": {
+  "src/cli/output/file-writer.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 3
     }
   },
-  "src/cli/gate-commands.spec.ts": {
+  "src/cli/commands/gates/gate-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/graph-command.spec.ts": {
+  "src/cli/commands/inspect/graph-command.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/internal-commands.spec.ts": {
+  "src/cli/commands/internal-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/keys-command.spec.ts": {
+  "src/cli/commands/setup/keys-command.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/log-printer.spec.ts": {
+  "src/cli/output/log-printer.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 3
     }
   },
-  "src/cli/onboard-command.spec.ts": {
+  "src/cli/commands/setup/onboard-command.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
@@ -54,17 +54,17 @@
       "count": 3
     }
   },
-  "src/cli/queue-commands.spec.ts": {
+  "src/cli/commands/tasks/queue-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/stats-command.spec.ts": {
+  "src/cli/commands/inspect/stats-command.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }
   },
-  "src/cli/steering-commands.spec.ts": {
+  "src/cli/commands/tasks/steering-commands.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }

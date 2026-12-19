@@ -49,5 +49,7 @@ describe('FactoryApp.open with scope steps', () => {
     expect(() => open(repo)).toThrow(
       `${inner}/.factory/scope.yaml steps.0.hook: hook point "${late}" is not declared in the workflow`
     );
+
+    expect(() => open(repo)).toThrow(/^Invalid scope steps/);
   });
 });

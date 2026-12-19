@@ -16,6 +16,11 @@ import { TempRepo } from '../../../testing/temp-repo.js';
 import { pathsNamedIn, TaskScopes, touchedFolders } from './task-scopes.js';
 
 const { outer, inner, sibling, unrelated } = SCOPE_FOLDERS;
+
+const { stages: HOOK_STAGES } = EngineFixtures.workflow({
+  stages: [{ name: SCOPE_HOOKS.early, description: 'Scope steps', hook: true }],
+});
+
 const SCOPE_FILE_OF_UNRELATED = `${unrelated}/.factory/scope.yaml`;
 
 const EVERY_SCOPE: Record<string, string> = {
@@ -68,10 +73,10 @@ class ScopedTask {
   touched(workflow: { plannedFilesIn?: string } = { plannedFilesIn: 'plan.md' }) {
     return new TaskScopes({
       paths: this.repo.paths,
-      workflow: { baseBranch: 'main', ...workflow },
+      workflow: { baseBranch: 'main', stages: HOOK_STAGES, ...workflow },
+      personas: new Map(),
       git: new CliGitService(processEnvironment()),
       store: this.store,
-      stepRules: { hookPoints: new Set([SCOPE_HOOKS.early]), personas: new Map() },
     }).touchedBy(this.task);
   }
 }

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
-import type { ConfiguredWorkflow, Persona } from '../schema.js';
+import type { GitService } from '../../git/git-service.js';
+import type { ConfiguredWorkflow, Persona, Workflow } from '../schema.js';
 
 import { type ConfigIssue, FactoryConfigError, parseYamlFile } from '../loader.js';
 import { isHookStage } from '../schema.js';
@@ -52,7 +53,13 @@ export interface ScopeStepRules {
   personas: ReadonlyMap<string, Pick<Persona, 'permissions'>>;
 }
 
-export function scopeStepRules({ workflow, personas }: ConfiguredWorkflow): ScopeStepRules {
+export function scopeStepRules({
+  workflow,
+  personas,
+}: {
+  workflow: Pick<Workflow, 'stages'>;
+  personas: ScopeStepRules['personas'];
+}): ScopeStepRules {
   return { hookPoints: new Set(workflow.stages.filter(isHookStage).map(stage => stage.name)), personas };
 }
 
@@ -87,6 +94,37 @@ export function scopeStepConfigIssues(input: {
 
     return parsed === undefined ? [] : stepReferenceIssues(scopeFile, parsed.steps, rules);
   });
+}
+
+/** Throws FactoryConfigError when a scope file in `checkout` has a step that `config` does not allow. */
+export function assertScopeStepsDeclared(input: {
+  git: Pick<GitService, 'listFiles'>;
+  checkout: string;
+  config: ConfiguredWorkflow;
+}): void {
+  const { git, checkout, config } = input;
+
+  const issues = scopeStepConfigIssues({
+    checkout,
+    folders: scopeFolders(git, checkout),
+    rules: scopeStepRules(config),
+  });
+
+  if (issues.length > 0) {
+    throw new FactoryConfigError(issues, 'Invalid scope steps');
+  }
+}
+
+/** Folders with a scope file in `checkout`. The root .factory/ is not a scope, and git still lists a deleted file. */
+export function scopeFolders(git: Pick<GitService, 'listFiles'>, checkout: string): string[] {
+  if (!fs.existsSync(checkout)) {
+    return [];
+  }
+
+  return git
+    .listFiles(checkout, `:(glob)**/${SCOPE_FILE}`)
+    .filter(file => file !== SCOPE_FILE && fs.existsSync(path.join(checkout, file)))
+    .map(file => file.slice(0, -`/${SCOPE_FILE}`.length));
 }
 
 export class InvalidScopeError extends FactoryConfigError {

@@ -1,9 +1,18 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import { processEnvironment } from '../../env/process.environment.js';
+import { CliGitService } from '../../git/cli-git-service.js';
+import { EngineFixtures } from '../../testing/engine-fixtures.js';
 import { SCOPE_FOLDERS, SCOPE_HOOKS, ScopeFixture } from '../../testing/scope-fixture.js';
 import { TempRepo } from '../../testing/temp-repo.js';
 import { FactoryConfigError } from '../loader.js';
-import { CONTEXT_FILE_MAX_BYTES, loadScope, scopeStepConfigIssues, type ScopeStepRules } from './scope-file.js';
+import {
+  assertScopeStepsDeclared,
+  CONTEXT_FILE_MAX_BYTES,
+  loadScope,
+  scopeStepConfigIssues,
+  type ScopeStepRules,
+} from './scope-file.js';
 
 const FOLDER = SCOPE_FOLDERS.inner;
 const FILE = `${FOLDER}/.factory/scope.yaml`;
@@ -210,5 +219,43 @@ describe('scopeStepConfigIssues', () => {
     });
 
     expect(issues).toEqual([]);
+  });
+});
+
+describe('assertScopeStepsDeclared', () => {
+  const config = {
+    workflow: EngineFixtures.workflow({ stages: [{ name: early, description: 'Scope steps', hook: true }] }),
+    personas: new Map(),
+  };
+
+  function assertIn(repo: TempRepo): void {
+    assertScopeStepsDeclared({ git: new CliGitService(processEnvironment()), checkout: repo.root, config });
+  }
+
+  it('passes when every step names a declared hook point', () => {
+    const repo = repoWith(ScopeFixture.files(FOLDER, { steps: [{ hook: early, run: 'true' }] }));
+
+    expect(() => {
+      assertIn(repo);
+    }).not.toThrow();
+  });
+
+  it('throws the issues of every scope file under one heading', () => {
+    const repo = repoWith(ScopeFixture.files(FOLDER, { steps: [{ hook: late, run: 'true' }] }));
+
+    expect(() => {
+      assertIn(repo);
+    }).toThrow(
+      new FactoryConfigError(
+        [
+          {
+            file: FILE,
+            path: 'steps.0.hook',
+            message: `hook point "${late}" is not declared in the workflow; declared: ${early}`,
+          },
+        ],
+        'Invalid scope steps'
+      )
+    );
   });
 });

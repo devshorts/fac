@@ -35,11 +35,11 @@ import type {
   TaskView,
 } from '../engine-contracts.js';
 
-import { FactoryConfigError, loadFactoryConfig } from '../../config/loader.js';
+import { loadFactoryConfig } from '../../config/loader.js';
 import { onOneLine } from '../../config/parsing/one-line.js';
 import { requireBriefPersona } from '../../config/personas/brief-persona.js';
 import { loopTarget } from '../../config/schema.js';
-import { scopeStepConfigIssues, scopeStepRules } from '../../config/scopes/scope-file.js';
+import { assertScopeStepsDeclared } from '../../config/scopes/scope-file.js';
 import { pollUntil } from '../../env/poll-until.js';
 import { type RuntimeEnv, systemEnv } from '../../env/runtime-env.js';
 import { systemTimerScheduler } from '../../env/timer-scheduler.js';
@@ -97,7 +97,7 @@ import {
 import { deriveTaskTitle, NEW_TASK_EXAMPLE, requireTaskTitle } from '../../tasks/task-title.js';
 import { NoChangeCheck } from '../driver/checks/no-change-check.js';
 import { comparedBranch, taskDiffBases } from '../driver/checks/task-diff-bases.js';
-import { scopeFolders, TaskScopes } from '../driver/checks/task-scopes.js';
+import { TaskScopes } from '../driver/checks/task-scopes.js';
 import { DetachedDriverStarter, type DriverStarter } from '../driver/detached-driver-starter.js';
 import { DriverLog } from '../driver/driver-log.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from '../driver/driver.js';
@@ -226,17 +226,7 @@ export class FactoryApp implements FactoryAppApi {
     const git = new CliGitService(deps.environment);
     const paths = new FactoryPaths(FactoryApp.repoRootOf(git, cwd));
     const config = loadFactoryConfig(paths);
-    const rules = scopeStepRules(config);
-
-    const stepIssues = scopeStepConfigIssues({
-      checkout: paths.repoRoot,
-      folders: scopeFolders(git, paths.repoRoot),
-      rules,
-    });
-
-    if (stepIssues.length > 0) {
-      throw new FactoryConfigError(stepIssues, 'Invalid scope steps');
-    }
+    assertScopeStepsDeclared({ git, checkout: paths.repoRoot, config });
     const launcher = new NodeProcessLauncher({ environment: deps.environment });
 
     return new FactoryApp({
@@ -655,8 +645,12 @@ export class FactoryApp implements FactoryAppApi {
     const { workflow } = this.config;
     const task = this.load(taskId);
     const checkout = git.checkoutRoot(cwd);
-    const stepRules = scopeStepRules(this.config);
-    const { scopes, skipped } = await new TaskScopes({ ...this.deps, workflow, stepRules }).touchedBy(task, checkout);
+
+    const { scopes, skipped } = await new TaskScopes({
+      ...this.deps,
+      workflow,
+      personas: this.config.personas,
+    }).touchedBy(task, checkout);
 
     return {
       checkout,

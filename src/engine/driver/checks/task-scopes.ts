@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import path from 'node:path';
 
 import type { Workflow } from '../../../config/schema.js';
 import type { DiffBases, GitService } from '../../../git/git-service.js';
@@ -12,7 +11,9 @@ import {
   loadScope,
   type Scope,
   SCOPE_FILE,
+  scopeFolders,
   type ScopeStepRules,
+  scopeStepRules,
 } from '../../../config/scopes/scope-file.js';
 import { resolveRef } from '../../../git/resolve-ref.js';
 import { FactoryError } from '../../errors.js';
@@ -20,10 +21,11 @@ import { taskScopeDiffBases } from './task-diff-bases.js';
 
 export interface TaskScopesDeps {
   paths: FactoryPaths;
-  workflow: Pick<Workflow, 'baseBranch' | 'plannedFilesIn'>;
+  workflow: Pick<Workflow, 'baseBranch' | 'plannedFilesIn' | 'stages'>;
+  /** With the workflow's hook stages, what a scope step may name. */
+  personas: ScopeStepRules['personas'];
   git: Pick<GitService, 'listFiles' | 'revParse' | 'worktreeChanges'>;
   store: Pick<TaskStore, 'readTaskFile'>;
-  stepRules: ScopeStepRules;
 }
 
 export interface SkippedScope {
@@ -45,7 +47,11 @@ export const NO_SCOPES: TouchedScopes = { scopes: [], skipped: [] };
 
 /** Works out which folders with a scope file a task touches. */
 export class TaskScopes {
-  constructor(private readonly deps: TaskScopesDeps) {}
+  private readonly stepRules: ScopeStepRules;
+
+  constructor(private readonly deps: TaskScopesDeps) {
+    this.stepRules = scopeStepRules(deps);
+  }
 
   /**
    * `checkout` supplies the scope files; default: the task worktree. The changed files always come from the task
@@ -59,7 +65,7 @@ export class TaskScopes {
 
     const changed = await this.changedPaths(task);
     const paths = changed.length > 0 ? changed : this.plannedPaths(task.id);
-    const { stepRules } = this.deps;
+    const { stepRules } = this;
     const loaded = touchedFolders(folders, paths).map(folder => loadOrSkip({ checkout, folder, changed, stepRules }));
 
     return {
@@ -99,18 +105,6 @@ export class TaskScopes {
 
     return text === undefined ? [] : pathsNamedIn(text);
   }
-}
-
-/** Folders with a scope file in `checkout`. The root .factory/ is not a scope, and git still lists a deleted file. */
-export function scopeFolders(git: Pick<GitService, 'listFiles'>, checkout: string): string[] {
-  if (!fs.existsSync(checkout)) {
-    return [];
-  }
-
-  return git
-    .listFiles(checkout, `:(glob)**/${SCOPE_FILE}`)
-    .filter(file => file !== SCOPE_FILE && fs.existsSync(path.join(checkout, file)))
-    .map(file => file.slice(0, -`/${SCOPE_FILE}`.length));
 }
 
 /** Whether fac has to run `check-scopes`: to run a check, or to warn about a scope it skips. */

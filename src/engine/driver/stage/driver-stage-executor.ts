@@ -35,7 +35,6 @@ import {
   type Stage,
   type TrialChecksStage,
 } from '../../../config/schema.js';
-import { scopeStepRules } from '../../../config/scopes/scope-file.js';
 import { renderGateNote, usesPrNumber } from '../../../config/stages/gate-note.js';
 import { RunLogReader } from '../../../logs/run-log-reader.js';
 import { CheckTrialRunner } from '../../../onboard/check-trials.js';
@@ -129,7 +128,7 @@ export class StageExecutor {
 
     this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
     this.pathRules = new PathRuleCheck({ ...deps, workflow: deps.config.workflow });
-    this.scopes = new TaskScopes({ ...deps, workflow: deps.config.workflow, stepRules: scopeStepRules(deps.config) });
+    this.scopes = new TaskScopes({ ...deps, workflow: deps.config.workflow, personas: deps.config.personas });
     this.turns = new StageTurn(deps);
   }
 

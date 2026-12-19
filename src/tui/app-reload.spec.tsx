@@ -378,6 +378,67 @@ describe("a reload that takes the prompt's task off the list", () => {
   });
 });
 
+/** Done tasks show, the prompt of T-001 holds `hold on`, then T-001 finishes and stays selected. */
+async function closedPrompt(): Promise<TuiHarness> {
+  const h = await started(runningViews(), { appProps: { pollMs: 20 } });
+  await h.press('A', 'm');
+  await h.type('hold on');
+  h.app.replaceView(taskView('T-001', { status: 'done' }));
+  await h.waitForReload();
+  expect(h.selectedTaskId()).toBe('T-001');
+
+  return h;
+}
+
+describe("a reload that stops the prompt's task taking messages", () => {
+  it('drops typed keys', async () => {
+    const h = await closedPrompt();
+
+    await h.press('s', 'p');
+
+    expect(h.app.stop).not.toHaveBeenCalled();
+    expect(h.app.pause).not.toHaveBeenCalled();
+    expect(h.app.resume).not.toHaveBeenCalled();
+    expect(h.statusRow()).toContain('T-001 no longer takes messages: press esc');
+    expect(h.footerRow()).toContain('use the list keys');
+  });
+
+  it.each(['esc', 'enter', 'up', 'down', 'left', 'right'] as const)('gives the list its keys back on %s', async key => {
+    const h = await closedPrompt();
+
+    await h.press(KEYS[key]);
+    expect(h.footerRow()).not.toContain('use the list keys');
+
+    await h.press('p');
+    expect(h.app.pause).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the draft with its task', async () => {
+    const h = await closedPrompt();
+
+    await h.press('s', 'p', KEYS.esc);
+    h.app.replaceView(taskView('T-001', { status: 'running' }));
+    await h.waitForReload();
+    await h.press('m');
+
+    expect(h.selectedTaskId()).toBe('T-001');
+    expect(h.frame()).toMatch(/hold on(?!s|p)/);
+  });
+
+  it('keeps typing when a reload pauses the task', async () => {
+    const h = await typingToFirst();
+
+    h.app.replaceView(taskView('T-001', { status: 'paused' }));
+    await h.waitForReload();
+    await h.press('s', 'p');
+
+    expect(h.app.stop).not.toHaveBeenCalled();
+    expect(h.app.pause).not.toHaveBeenCalled();
+    expect(h.app.resume).not.toHaveBeenCalled();
+    expect(h.statusRow()).not.toContain('no longer takes messages');
+  });
+});
+
 describe('a prompt left by the user', () => {
   it.each([
     { name: 'esc', leave: (h: TuiHarness) => h.press(KEYS.esc), stopped: 'T-001' },
@@ -409,7 +470,11 @@ describe('a prompt left by the user', () => {
       return Promise.resolve({ taskId, steps: [], failed: false });
     });
 
-    await h.press('\u0010', KEYS.esc, 'x', 'x');
+    await h.press('\u0010');
+    expect(h.footerRow()).not.toContain('leave prompt');
+    expect(h.statusRow()).not.toContain('no longer takes messages');
+
+    await h.press('x', 'x');
     expect(h.app.cancel).toHaveBeenCalledOnce();
     expect(h.selectedTaskId()).toBe('T-002');
     expect(h.statusRow()).not.toContain('left the list');

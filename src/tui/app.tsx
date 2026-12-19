@@ -517,7 +517,7 @@ export function App({
   // Settled before the rest of this render, so that a gate raised by the same reload does not take the keys.
   const promptFocus = onList
     ? settledPromptFocus(storedPrompt, {
-        selectedId: selected?.task.id,
+        selected,
         beforeReload: views === knownViews ? undefined : knownViews,
         detailShown,
       })
@@ -527,7 +527,7 @@ export function App({
     setPromptFocus(promptFocus);
 
     if (promptFocus.kind === 'lost') {
-      notify(lostPromptNotice(promptFocus.taskId, keyBindings.firstKey('leave-prompt', 'prompt-lost')));
+      notify(lostPromptNotice(promptFocus, keyBindings.firstKey('leave-prompt', 'prompt-lost')));
     }
   }
 

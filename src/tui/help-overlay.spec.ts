@@ -56,6 +56,13 @@ function overlayText(keys: KeyBindingSet): string[] {
   return helpLines(100, keys).map(lineText);
 }
 
+/** The blanks before every description, read from the row of the up/k keys. */
+function descriptionIndent(text: readonly string[]): string {
+  const row = text.find(line => line.startsWith('up/k ')) ?? '';
+
+  return ' '.repeat(row.indexOf('Select the previous task'));
+}
+
 describe('helpLines', () => {
   it('lists the sort key', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
@@ -267,14 +274,14 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const keyLine = text.indexOf('esc/enter/up/down/left/right');
 
-    expect(text[keyLine + 1]).toBe(`${' '.repeat(23)}After the task left the list: use the list keys again`);
+    expect(text[keyLine + 1]).toBe(`${descriptionIndent(text)}After the task left the list: use the list keys again`);
   });
 
   it('prints keys too long for the column on their own line', () => {
     const text = overlayText(customKeys({ dashboard: { new: ['ctrl+n', 'alt+n', 'ctrl+alt+n'] } }));
 
     const keyLine = text.indexOf('ctrl+n/alt+n/ctrl+alt+n');
-    expect(text[keyLine + 1]).toBe(`${' '.repeat(23)}New task: type what it should do`);
+    expect(text[keyLine + 1]).toBe(`${descriptionIndent(text)}New task: type what it should do`);
   });
 
   it('ends with the mouse note and names no file while no key is customized', () => {

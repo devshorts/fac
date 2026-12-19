@@ -252,6 +252,7 @@ function togglePause(deps: KeyActionDeps): void {
   const effect = pauseKeyEffect(view);
   if (effect === 'pause') {
     deps.app.pause(id, { source: 'tui' });
+    deps.controls.leavePrompt();
     deps.controls.notify(status === 'awaiting_tasks' ? `Pausing ${id}.` : `Pausing ${id} after the current turn.`);
 
     return;

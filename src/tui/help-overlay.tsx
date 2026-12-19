@@ -23,7 +23,8 @@ import { clipSpans, indented, wrapSpans } from './text/word-wrap.js';
 
 const KEY_COLUMN_GAP = 2;
 
-const MAX_KEY_TEXT_WIDTH = 'J/shift+down/alt+down'.length;
+/** Wider key texts, such as the six keys of a lost prompt, take a line of their own so descriptions stay readable. */
+const MAX_KEY_TEXT_WIDTH = 21;
 
 const LONGEST_DEFAULT_KEY_TEXT = Math.max(
   ...HELP_SECTIONS.flatMap(section => DEFAULT_KEY_BINDINGS.helpRows(section.id)).map(row => row.key.length)

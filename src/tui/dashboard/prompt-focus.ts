@@ -2,16 +2,21 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 
 import { promptRoute } from '../prompt-route.js';
 
-/** Who has the dashboard prompt. lost: a reload took the task off the screen, and typed keys are dropped. */
+/** left-list: a reload took the task off the screen. closed: the task is still shown but takes no messages. */
+export type LostPromptReason = 'left-list' | 'closed';
+
+/** Who has the dashboard prompt. lost: a reload took the prompt from its task, and typed keys are dropped. */
 export type PromptFocus =
   | { readonly kind: 'none' }
   | { readonly kind: 'typing'; readonly taskId: string }
-  | { readonly kind: 'lost'; readonly taskId: string };
+  | { readonly kind: 'lost'; readonly taskId: string; readonly reason: LostPromptReason };
+
+export type LostPrompt = Extract<PromptFocus, { kind: 'lost' }>;
 
 export const NO_PROMPT: PromptFocus = { kind: 'none' };
 
 export interface PromptSurroundings {
-  readonly selectedId: string | undefined;
+  readonly selected: TaskView | undefined;
   /** The tasks before the reload this render shows; undefined when the render shows no reload. */
   readonly beforeReload: readonly TaskView[] | undefined;
   readonly detailShown: boolean;
@@ -23,23 +28,31 @@ export function typingInto(taskId: string | undefined): PromptFocus {
 }
 
 /**
- * `focus` itself, unless its task is no longer selected while typing. Then 'lost' when a reload took the task from a
- * prompt that had the keys, else NO_PROMPT.
+ * `focus` itself while typing into a selected task that takes messages. When a reload took the task, or its messages,
+ * from a prompt that had the keys: 'lost'. A task no longer selected otherwise gives NO_PROMPT.
  */
 export function settledPromptFocus(focus: PromptFocus, now: PromptSurroundings): PromptFocus {
-  if (focus.kind !== 'typing' || focus.taskId === now.selectedId) {
+  if (focus.kind !== 'typing') {
     return focus;
   }
   const { taskId } = focus;
   const before = now.beforeReload?.find(view => view.task.id === taskId);
   const hadKeys = now.detailShown && before !== undefined && promptRoute(before.task) !== undefined;
+  if (taskId === now.selected?.task.id) {
+    return hadKeys && promptRoute(now.selected.task) === undefined ? { kind: 'lost', taskId, reason: 'closed' } : focus;
+  }
 
-  return hadKeys ? { kind: 'lost', taskId } : NO_PROMPT;
+  return hadKeys ? { kind: 'lost', taskId, reason: 'left-list' } : NO_PROMPT;
 }
 
-/** The status-row text once a reload took the task away; `key` releases the keys, undefined when none is bound. */
-export function lostPromptNotice(taskId: string, key: string | undefined): string {
+const LOST_PROMPT_LEADS: Readonly<Record<LostPromptReason, string>> = {
+  'left-list': 'left the list',
+  closed: 'no longer takes messages',
+};
+
+/** The status-row text once a reload took the prompt away; `key` releases the keys, undefined when none is bound. */
+export function lostPromptNotice(lost: LostPrompt, key: string | undefined): string {
   const release = key === undefined ? 'click a task' : `press ${key}`;
 
-  return `${taskId} left the list: ${release} to use the list keys (its draft stays).`;
+  return `${lost.taskId} ${LOST_PROMPT_LEADS[lost.reason]}: ${release} to use the list keys (its draft stays).`;
 }

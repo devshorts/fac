@@ -3,3 +3,5 @@ allowBuilds:
   lefthook: false
   # Its install script only swaps a JS launcher for the native binary that an optional dependency already installs.
   esbuild: false
+  # Its install script fetches the native pty addon's prebuild or compiles it with node-gyp.
+  node-pty: true

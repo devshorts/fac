@@ -177,6 +177,8 @@ claudeExtensions: false
 # Draw the task view's stage row with powerline arrows; the terminal must be able to draw U+E0B0 and U+E0B1.
 tui:
   powerline: true
+  control:
+    command: claude
 
 # Tasks that change these files wait for a person before the merge; every other task merges by itself.
 pathRules:

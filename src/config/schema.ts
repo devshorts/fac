@@ -610,6 +610,13 @@ export type ClaudeFullMode = z.infer<typeof ClaudeFullModeSchema>;
 export const TuiPaletteSchema = z.enum(['truecolor', 'terminal']);
 export type TuiPalette = z.infer<typeof TuiPaletteSchema>;
 
+export const ControlSessionSettingsSchema = z.strictObject({
+  /** Program run in the TUI's control tab, in the repo root; looked up on PATH. */
+  command: z.string().min(1).default('claude'),
+  /** Its arguments; the default opens the /factory skill as the first prompt. */
+  args: z.array(z.string()).default(['/factory']),
+});
+
 export const TuiSettingsSchema = z.strictObject({
   /** SGR mouse reporting in the TUI; M toggles it for the session. */
   mouse: z.boolean().default(true),
@@ -617,6 +624,7 @@ export const TuiSettingsSchema = z.strictObject({
   powerline: z.boolean().default(false),
   /** truecolor: fac's own colors. terminal: the terminal's ANSI colors and default foreground. */
   palette: TuiPaletteSchema.default('truecolor'),
+  control: ControlSessionSettingsSchema.prefault({}),
 });
 
 export const WorkflowSchema = z

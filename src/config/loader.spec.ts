@@ -1105,6 +1105,29 @@ stages:
   });
 
   it.each([
+    { name: 'runs claude /factory in the control tab for an empty tui', yaml: 'tui: {}\n', command: 'claude' },
+    { name: 'reads tui.control.command', yaml: 'tui:\n  control:\n    command: myclaude\n', command: 'myclaude' },
+  ])('$name', ({ yaml, command }) => {
+    fixture.write('factory.yaml', WORKFLOW + yaml);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.tui.control).toEqual({ command, args: ['/factory'] });
+  });
+
+  it('rejects an empty tui.control.command', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}tui:\n  control:\n    command: ''\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toContainEqual(
+      expect.objectContaining({ file: '.factory/factory.yaml', path: 'tui.control.command' })
+    );
+  });
+
+  it.each([
     { name: 'truecolor without tui', yaml: '', palette: 'truecolor' },
     { name: 'truecolor for an empty tui', yaml: 'tui: {}\n', palette: 'truecolor' },
     { name: 'truecolor when only tui.mouse is set', yaml: 'tui:\n  mouse: false\n', palette: 'truecolor' },

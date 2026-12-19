@@ -19,7 +19,7 @@ import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { StageHold } from '../queue/stage-holds.js';
-import type { ChatLogParser } from '../runners/runner.js';
+import type { AgentRunner, ChatLogParser, ToolCallParser } from '../runners/runner.js';
 import type {
   Brainstorm,
   Hold,
@@ -33,12 +33,14 @@ import type {
   TicketRef,
 } from '../tasks/task-state.js';
 
-import { type FactoryConfig, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
+import { type FactoryConfig, PersonaSchema, type RunnerKind, type Workflow, WorkflowSchema } from '../config/schema.js';
 import { hearsStageMessages } from '../engine/driver/stage/stage-session.js';
 import { FactoryError } from '../engine/errors.js';
 import { taskNeedsYou } from '../engine/tasks/view/task-links.js';
 import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '../queue/task-queue.js';
-import { formatCommandLogLine } from '../runners/log-format.js';
+import { AgyChatParser, ClaudeChatParser } from '../runners/chat-parsers.js';
+import { formatAgyLogLine, formatClaudeLogLine, formatCommandLogLine } from '../runners/log-format.js';
+import { AgyToolCalls, ClaudeToolCalls } from '../runners/tool-call-parsers.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
 import { SPLIT_EXAMPLE } from '../tasks/split-proposal.js';
 import { deriveTaskTitle } from '../tasks/task-title.js';
@@ -236,6 +238,24 @@ export function pipelineTestConfig(): FactoryConfig {
 
 export const EMPTY_CHANGE_SET: ChangeSet = sampleChangeSet([]);
 
+type RunLogFormat = Pick<AgentRunner, 'chatParser' | 'formatLogLine' | 'toolCallParser'>;
+
+const CLAUDE_LOG_FORMAT: RunLogFormat = {
+  chatParser: () => new ClaudeChatParser(),
+  formatLogLine: formatClaudeLogLine,
+  toolCallParser: () => new ClaudeToolCalls(),
+};
+
+const RUNNER_LOG_FORMATS: Record<RunnerKind, RunLogFormat> = {
+  claude: CLAUDE_LOG_FORMAT,
+  ollama: CLAUDE_LOG_FORMAT,
+  agy: {
+    chatParser: () => new AgyChatParser(),
+    formatLogLine: formatAgyLogLine,
+    toolCallParser: () => new AgyToolCalls(),
+  },
+};
+
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
@@ -324,6 +344,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
     Promise.resolve(undefined)
   );
   override readonly worktreeHead = vi.fn<FactoryAppApi['worktreeHead']>(() => undefined);
+  private runnerLogs = false;
 
   constructor(
     paths: FactoryPaths,
@@ -338,7 +359,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   }
 
   override chatParser(run: RunRecord): ChatLogParser | undefined {
-    return run.runner === undefined ? undefined : new FakeRunner().chatParser();
+    return this.logFormatOf(run)?.chatParser();
   }
 
   override decisionLog(taskId: string): DecisionEntry[] {
@@ -346,7 +367,9 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   }
 
   override formatLogLine(run: RunRecord, raw: string): string | undefined {
-    return run.runner === undefined ? formatCommandLogLine(raw) : new FakeRunner().formatLogLine(raw);
+    const format = this.logFormatOf(run);
+
+    return format === undefined ? formatCommandLogLine(raw) : format.formatLogLine(raw);
   }
 
   override getTask(taskId: string): TaskView {
@@ -362,6 +385,13 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
     return this.inbox.get(taskId) ?? [];
   }
 
+  /** Reads agent run logs as each run's real runner writes them, in place of the fake runner's {"text": ...} lines. */
+  parseLogsLikeRunners(): this {
+    this.runnerLogs = true;
+
+    return this;
+  }
+
   override queue(): QueuedTaskView[] {
     const entries = queueEntries(this.views.map(view => view.task));
 
@@ -371,5 +401,17 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   /** Swaps in a view for the task with the same id; the next listTasks() shows it. */
   replaceView(next: TaskView): void {
     this.views = this.views.map(view => (view.task.id === next.task.id ? next : view));
+  }
+
+  override toolCallParser(run: RunRecord): ToolCallParser | undefined {
+    return this.logFormatOf(run)?.toolCallParser();
+  }
+
+  private logFormatOf(run: RunRecord): RunLogFormat | undefined {
+    if (run.runner === undefined) {
+      return undefined;
+    }
+
+    return this.runnerLogs ? RUNNER_LOG_FORMATS[run.runner] : new FakeRunner();
   }
 }

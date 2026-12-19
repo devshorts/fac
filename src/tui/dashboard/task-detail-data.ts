@@ -12,6 +12,7 @@ import { briefLead } from '../../tasks/pr-body-sources.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import { isStopped, type RunRecord } from '../../tasks/task-state.js';
 import { type AgentReply, lastReply } from '../../views/chat-model.js';
+import { withToolDurations } from '../../views/log-tool-durations.js';
 import { runModelLabel } from '../../views/run-model-label.js';
 import { type ArtifactSource, findTaskLinks, type TaskArtifacts, taskTextSources } from '../../views/task-artifacts.js';
 import { type Attention, buildAttention } from '../../views/task-attention.js';
@@ -57,7 +58,12 @@ function logTail(app: FactoryAppApi, view: TaskView): string[] {
     return run.skipReason === undefined ? [] : [`Skipped: ${run.skipReason}`];
   }
   const reader = new RunLogReader(path.join(app.paths.taskDir(view.task.id), run.logPath));
-  const formatted = reader.tail(RAW_LINES_SCANNED).map(raw => app.formatLogLine(run, raw));
+
+  const formatted = withToolDurations({
+    raws: reader.tail(RAW_LINES_SCANNED),
+    format: raw => app.formatLogLine(run, raw),
+    parser: app.toolCallParser(run),
+  });
 
   return formatted.filter(line => line !== undefined).slice(-LOG_TAIL_LINES);
 }

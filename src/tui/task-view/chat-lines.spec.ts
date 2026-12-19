@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { AgentChatItem } from '../../runners/runner.js';
 import type { ChatBlock } from '../../views/chat-model.js';
 
 import { lineText, type StyledLine } from '../text/styled-text.js';
@@ -16,7 +17,11 @@ function message(speaker: 'agent' | 'you', name: string, text: string): ChatBloc
   return { kind: 'message', speaker, name, at: AT, text };
 }
 
-const TOOLS: ChatBlock = { kind: 'tools', at: AT, calls: ['Bash ls', 'Edit a.ts'] };
+function calls(...texts: string[]): AgentChatItem[] {
+  return texts.map(text => ({ kind: 'tool', text }));
+}
+
+const TOOLS: ChatBlock = { kind: 'tools', at: AT, calls: calls('Bash ls', 'Edit a.ts') };
 
 describe('formatClock', () => {
   it('gives HH:MM of the stored UTC time', () => {
@@ -71,9 +76,24 @@ describe('chatLines', () => {
       `${' '.repeat(13)}tool: Edit a.ts`,
     ]);
 
-    expect(texts(chatLines([{ kind: 'tools', at: AT, calls: ['Bash pnpm test'] }], WIDE))).toEqual([
+    expect(texts(chatLines([{ kind: 'tools', at: AT, calls: calls('Bash pnpm test') }], WIDE))).toEqual([
       `${' '.repeat(13)}tool: Bash pnpm test`,
     ]);
+  });
+
+  it('shows the duration of each timed call', () => {
+    const timed: ChatBlock = {
+      kind: 'tools',
+      at: AT,
+      calls: [{ kind: 'tool', text: 'Bash pnpm test', durationMs: 2400 }, ...calls('Edit a.ts')],
+    };
+
+    expect(texts(chatLines([timed], { ...WIDE, expandTools: true }))).toEqual([
+      `${' '.repeat(13)}tool: Bash pnpm test (2.4s)`,
+      `${' '.repeat(13)}tool: Edit a.ts`,
+    ]);
+
+    expect(texts(chatLines([timed], WIDE))).toEqual([`${' '.repeat(13)}ran 2 tools (Bash x1, Edit x1)`]);
   });
 
   it('renders the thinking marker', () => {
@@ -106,7 +126,7 @@ describe('chatLines', () => {
 
   const narrowCases: readonly { name: string; block: ChatBlock; width: number }[] = [
     { name: 'a long persona name', block: message('agent', 'a-very-long-persona-name', 'Hi.'), width: 40 },
-    { name: 'a long tool call', block: { kind: 'tools', at: AT, calls: ['Bash ' + 'x'.repeat(80)] }, width: 40 },
+    { name: 'a long tool call', block: { kind: 'tools', at: AT, calls: calls('Bash ' + 'x'.repeat(80)) }, width: 40 },
     { name: 'a divider', block: { kind: 'divider', stage: 'a-long-stage-name-here', at: AT }, width: 30 },
     { name: 'thinking', block: { kind: 'thinking', name: 'a-very-long-persona-name' }, width: 15 },
     { name: 'a failure', block: { kind: 'failure', text: 'it failed '.repeat(9) }, width: 15 },

@@ -85,6 +85,30 @@ export interface RunOutcome {
 export interface AgentChatItem {
   readonly kind: 'text' | 'tool';
   readonly text: string;
+  /** tool only: ms from start to result; absent while running or when either line has no stamp. */
+  readonly durationMs?: number;
+}
+
+/** One tool call found in a run log. */
+export interface ToolCallTiming {
+  /** 0-based index, among all lines given to add() (before any filtering), of the line that started the call. */
+  readonly line: number;
+  /** Same text as the call's chat item, e.g. "Bash pnpm test". */
+  readonly summary: string;
+  /** ms; undefined while running or when either line has no stamp. */
+  readonly durationMs: number | undefined;
+}
+
+/** What one raw line fed to a ToolCallParser started. */
+export interface ToolCallLine {
+  /** Indexes into calls() of the calls this line starts, in log order; empty when it starts none. */
+  readonly started: readonly number[];
+}
+
+/** Pairs tool starts with their results over one run's raw log lines, fed in order. */
+export interface ToolCallParser {
+  add(raw: string): ToolCallLine;
+  calls(): ToolCallTiming[];
 }
 
 /** Turns one run's raw log lines, fed in order, into chat items. Stateful: agy streams one reply over many lines. */
@@ -105,4 +129,6 @@ export interface AgentRunner {
   formatLogLine(raw: string): string | undefined;
   /** A fresh parser for the raw log of one run of this runner. */
   chatParser(): ChatLogParser;
+  /** A fresh tool-call parser for the raw log of one run of this runner. */
+  toolCallParser(): ToolCallParser;
 }

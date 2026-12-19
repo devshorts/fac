@@ -1,0 +1,10 @@
+{"fac_ts":1797000000000,"event":"init","conversation_id":"conv-timed"}
+{"fac_ts":1797000000000,"event":"step_update","step_update":{"step_index":0,"state":"DONE","step_type":"user_input","text_delta":"Review plan.md."}}
+{"fac_ts":1797000000000,"event":"step_update","step_update":{"step_index":2,"state":"ACTIVE","step_type":"tool","text_delta":"plan.md","tool_name":"view_file"}}
+{"fac_ts":1797000000500,"event":"step_update","step_update":{"step_index":2,"state":"ACTIVE","step_type":"tool","text_delta":"","tool_name":"view_file"}}
+{"fac_ts":1797000002400,"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","text_delta":"","tool_name":"view_file"}}
+{"fac_ts":1797000005000,"event":"init","conversation_id":"conv-timed"}
+{"fac_ts":1797000005000,"event":"step_update","step_update":{"step_index":2,"state":"ACTIVE","step_type":"tool","text_delta":"pnpm test","tool_name":"run_command"}}
+{"fac_ts":1797000005350,"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","text_delta":"","tool_name":"run_command"}}
+{"fac_ts":1797000006000,"event":"step_update","step_update":{"step_index":3,"state":"DONE","step_type":"tool","text_delta":"","tool_name":"grep_search"}}
+{"fac_ts":1797000007000,"event":"step_update","step_update":{"step_index":4,"state":"ACTIVE","step_type":"tool","text_delta":"src","tool_name":"list_dir"}}

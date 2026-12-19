@@ -1,0 +1,7 @@
+{"type":"system","subtype":"init","session_id":"0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_old","name":"Grep","input":{"pattern":"TODO"}}]},"session_id":"0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11"}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_old","type":"tool_result","content":"no matches"}]},"session_id":"0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11"}
+{"fac_ts":1797000000000,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Running the tests."},{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"pnpm test"}}]},"session_id":"0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11"}
+{"fac_ts":1797000000100,"type":"rate_limit_event","rate_limit_info":{"status":"allowed"},"session_id":"0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11"}
+{"fac_ts":1797000002400,"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"42 passed"}]},"session_id":"0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11"}
+{"fac_ts":1797000003000,"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_02","name":"Read","input":{"file_path":"src/app.ts"}}]},"session_id":"0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11"}

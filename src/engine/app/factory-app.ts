@@ -4,7 +4,7 @@ import type { FactoryConfig, Persona } from '../../config/schema.js';
 import type { ChangeSet } from '../../git/change-set.js';
 import type { WorktreeChanges } from '../../git/git-service.js';
 import type { PullRequestService } from '../../github/pull-request-service.js';
-import type { ChatLogParser } from '../../runners/runner.js';
+import type { ChatLogParser, ToolCallParser } from '../../runners/runner.js';
 import type { SplitProposal } from '../../tasks/split-proposal.js';
 import type {
   AnswerResult,
@@ -765,6 +765,10 @@ export class FactoryApp implements FactoryAppApi {
   stop(taskId: string): void {
     this.requireSteerable(taskId, 'stop');
     this.send(taskId, { type: 'stop', at: this.nowIso() });
+  }
+
+  toolCallParser(run: RunRecord): ToolCallParser | undefined {
+    return run.runner === undefined ? undefined : this.deps.runners[run.runner].toolCallParser();
   }
 
   async updateBrief(taskId: string): Promise<void> {

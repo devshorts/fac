@@ -844,6 +844,45 @@ describe('ClaudeRunner exit grace', () => {
     expect(runner.formatLogLine(lastLine)).toBe('claude did not exit after its last result; fac ended it after 60s');
   });
 
+  it('stamps each logged line from RuntimeEnv', async () => {
+    let calls = 0;
+
+    const steppingEnv: RuntimeEnv = {
+      now: () => {
+        calls += 1;
+
+        return new Date(1_000_000 + 7 * calls);
+      },
+      uuid: () => SESSION,
+    };
+
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(resultLine('done'));
+        },
+      ]);
+
+      child.onStdinEnd(() => {
+        child.emit(KEEP_ALIVE);
+      });
+    });
+
+    const running = new ClaudeRunner({ launcher, env: steppingEnv, scheduler }).run(factory.create());
+    await graceArmed(1);
+    await logged(3);
+    scheduler.advance(60_000);
+    await running;
+
+    const stamps = factory.stampedLogLines().map(line => (JSON.parse(line) as { fac_ts: unknown }).fac_ts);
+    const [firstMessageLine, result, keepAlive, graceNote] = factory.logLines();
+    expect(stamps).toEqual([1_000_007, 1_000_014, 1_000_021, 1_000_028]);
+    expect(JSON.parse(requiredValue(firstMessageLine, 'first message line'))).toMatchObject({ type: 'user' });
+    expect(result).toBe(resultLine('done'));
+    expect(keepAlive).toBe(KEEP_ALIVE);
+    expect(JSON.parse(requiredValue(graceNote, 'grace note'))).toMatchObject({ type: 'fac_note' });
+  });
+
   it('does not end a child that keeps working after stdin closes', async () => {
     const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [

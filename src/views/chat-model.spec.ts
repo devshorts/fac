@@ -85,6 +85,10 @@ function tool(runId: string, stage: string, text: string): ChatEntry {
   };
 }
 
+function timed(entry: ChatEntry, durationMs: number): ChatEntry {
+  return entry.kind === 'agent' ? { ...entry, item: { ...entry.item, durationMs } } : entry;
+}
+
 function said(runId: string, stage: string, text: string): ChatEntry {
   return {
     kind: 'agent',
@@ -163,6 +167,19 @@ describe('foldChat', () => {
         }
       })
     ).toEqual(expected);
+  });
+
+  it('keeps each tool item, with its duration, in the tools block', () => {
+    const blocks = foldChat([timed(tool('r1', 'plan', 'Bash pnpm test'), 2400), tool('r1', 'plan', 'Edit a.ts')], []);
+
+    expect(blocks.at(-1)).toEqual({
+      kind: 'tools',
+      at: '2026-01-01T10:00:00.000Z',
+      calls: [
+        { kind: 'tool', text: 'Bash pnpm test', durationMs: 2400 },
+        { kind: 'tool', text: 'Edit a.ts' },
+      ],
+    });
   });
 
   it('turns an approval into the message text approved <stage>', () => {

@@ -6,9 +6,10 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import type { RunRecord } from '../../tasks/task-state.js';
 
 import { FactoryPaths } from '../../paths/factory-paths.js';
+import { readFixture } from '../../runners/testing/run-request-factory.js';
 import { BriefFixture } from '../../testing/brief-fixture.js';
 import { EngineFixtures } from '../../testing/engine-fixtures.js';
-import { FakeFactoryApp, taskView } from '../../testing/fake-factory-app.js';
+import { agentRun, FakeFactoryApp, taskView } from '../../testing/fake-factory-app.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { RunChatCache } from '../../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
@@ -134,5 +135,62 @@ describe('the log title', () => {
   it('names the model and effort of a persona run, and no model for a command', () => {
     expect(logTitle({ model: 'sonnet', effort: 'low' })).toBe('Log: build (r4), model sonnet (low)');
     expect(logTitle({ kind: 'command' })).toBe('Log: build (r4)');
+  });
+});
+
+describe('the log tail of a claude run', () => {
+  function toolUse(id: string, atMs: number): string {
+    return JSON.stringify({
+      fac_ts: atMs,
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: id } }] },
+    });
+  }
+
+  function toolResult(id: string, atMs: number): string {
+    return JSON.stringify({
+      fac_ts: atMs,
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: id }] },
+    });
+  }
+
+  function logTail(raws: readonly string[]): readonly string[] {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-log-tail-'));
+
+    onTestFinished(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    const run = agentRun('r1', { stage: 'build', persona: 'builder', startedAt: '2026-01-01T10:00:00.000Z' });
+    const view = taskView('T-001', { status: 'running', runs: [run] });
+    const app = new FakeFactoryApp(new FactoryPaths(root), [view]).parseLogsLikeRunners();
+    const file = path.join(app.paths.taskDir('T-001'), run.logPath);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, raws.map(raw => `${raw}\n`).join(''));
+
+    return readTaskDetail(app, view).logLines;
+  }
+
+  it('shows how long each finished tool call took', () => {
+    expect(logTail(readFixture('claude-timed.ndjson'))).toEqual([
+      'tool: Grep TODO',
+      'Running the tests. | tool: Bash pnpm test (2.4s)',
+      'tool: Read src/app.ts',
+    ]);
+  });
+
+  it('shows no duration for a call whose start is outside the window', () => {
+    const filler = Array.from({ length: 400 }, () => JSON.stringify({ type: 'rate_limit_event' }));
+
+    const lines = logTail([
+      toolUse('early', 0),
+      ...filler,
+      toolUse('late', 1000),
+      toolResult('early', 1500),
+      toolResult('late', 2000),
+    ]);
+
+    expect(lines).toEqual(['tool: Bash late (1.0s)']);
   });
 });

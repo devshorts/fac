@@ -112,8 +112,8 @@ export type ChatBlock =
       readonly at: string;
       readonly text: string;
     }
-  /** One or more consecutive tool calls of one run; `calls` are AgentChatItem texts like "Bash pnpm test". */
-  | { readonly kind: 'tools'; readonly at: string; readonly calls: readonly string[] }
+  /** One or more consecutive tool calls of one run; each call's text is like "Bash pnpm test". */
+  | { readonly kind: 'tools'; readonly at: string; readonly calls: readonly AgentChatItem[] }
   | { readonly kind: 'thinking'; readonly name: string }
   /** Why an agent did not finish what your last message asked for. */
   | { readonly kind: 'failure'; readonly text: string };
@@ -154,11 +154,11 @@ export function foldChat(entries: readonly ChatEntry[], thinking: readonly strin
     }
     const last = blocks.at(-1);
     if (last?.kind === 'tools' && continuesToolRun(entries[index - 1], entry)) {
-      blocks[blocks.length - 1] = { ...last, calls: [...last.calls, entry.item.text] };
+      blocks[blocks.length - 1] = { ...last, calls: [...last.calls, entry.item] };
 
       return;
     }
-    blocks.push(isTool(entry) ? { kind: 'tools', at: entry.at, calls: [entry.item.text] } : messageBlock(entry));
+    blocks.push(isTool(entry) ? { kind: 'tools', at: entry.at, calls: [entry.item] } : messageBlock(entry));
   });
 
   return [...blocks, ...thinking.map(name => ({ kind: 'thinking' as const, name }))];

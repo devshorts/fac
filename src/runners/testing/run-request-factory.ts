@@ -7,6 +7,12 @@ import type { RunRequest } from '../runner.js';
 
 import { ScriptedChannel } from './scripted-channel.js';
 
+const STAMP_PREFIX = /^\{"fac_ts":\d+(,|(?=\}))/;
+
+function unstampLogLine(line: string): string {
+  return line.replace(STAMP_PREFIX, '{');
+}
+
 /** Builds RunRequests that log into a fresh temp dir and record every onSessionId call. */
 export class RunRequestFactory {
   readonly channel = new ScriptedChannel();
@@ -49,7 +55,13 @@ export class RunRequestFactory {
     };
   }
 
+  /** The log lines without the fac_ts stamp RunLog puts in front of each JSON object line. */
   logLines(): string[] {
+    return this.stampedLogLines().map(unstampLogLine);
+  }
+
+  /** The log lines as written, stamps included. */
+  stampedLogLines(): string[] {
     return fs
       .readFileSync(this.logPath, 'utf8')
       .split('\n')

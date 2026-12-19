@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDuration } from './duration-label.js';
+import { formatDuration, formatToolDuration } from './duration-label.js';
 
 describe('formatDuration', () => {
   it.each([
@@ -17,5 +17,21 @@ describe('formatDuration', () => {
     [-5, '0s'],
   ])('%d ms -> %s', (ms, expected) => {
     expect(formatDuration(ms)).toBe(expected);
+  });
+});
+
+describe('formatToolDuration', () => {
+  it.each([
+    [0, '0ms'],
+    [350, '350ms'],
+    [999, '999ms'],
+    [1000, '1.0s'],
+    [2400, '2.4s'],
+    [59_940, '59.9s'],
+    [59_950, '1m00s'],
+    [65_000, '1m05s'],
+    [3_900_000, '1h05m'],
+  ])('%d ms -> %s', (ms, expected) => {
+    expect(formatToolDuration(ms)).toBe(expected);
   });
 });

@@ -1,7 +1,7 @@
 import type { RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GroupProcess, ProcessLauncher } from '../process/process-launcher.js';
-import type { AgentRunner, ChatLogParser, ResumeFailure, RunOutcome, RunRequest } from './runner.js';
+import type { AgentRunner, ChatLogParser, ResumeFailure, RunOutcome, RunRequest, ToolCallParser } from './runner.js';
 
 import { type ScheduledTimer, systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
 import { ClaudeChatParser } from './chat-parsers.js';
@@ -19,6 +19,7 @@ import { readLines } from './line-reader.js';
 import { formatClaudeLogLine } from './log-format.js';
 import { RunLog } from './run-log.js';
 import { DEFAULT_POLL_MS } from './run-timing.js';
+import { ClaudeToolCalls } from './tool-call-parsers.js';
 import { UsageMeter } from './usage-meter.js';
 
 const COMMAND_WAIT_MINUTES = 30;
@@ -49,6 +50,7 @@ function missingAnswerNote(graceMs: number): string {
 interface ClaudeRunInput {
   request: RunRequest;
   child: GroupProcess;
+  env: RuntimeEnv;
   session: ClaudeSession;
   exitGraceMs: number;
   scheduler: TimerScheduler;
@@ -100,7 +102,7 @@ class ClaudeRun {
     this.awaitingResume = input.session.kind === 'resume';
     this.exitGraceMs = input.exitGraceMs;
     this.scheduler = input.scheduler;
-    this.log = new RunLog(input.request.logPath);
+    this.log = new RunLog(input.request.logPath, input.env);
   }
 
   async execute(): Promise<RunOutcome> {
@@ -422,10 +424,15 @@ export class ClaudeRunner implements AgentRunner {
     return new ClaudeRun({
       request,
       child,
+      env: this.env,
       session,
       exitGraceMs: this.exitGraceMs,
       scheduler: this.scheduler,
     }).execute();
+  }
+
+  toolCallParser(): ToolCallParser {
+    return new ClaudeToolCalls();
   }
 
   private sessionFor(request: RunRequest): ClaudeSession {

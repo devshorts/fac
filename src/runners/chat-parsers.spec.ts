@@ -42,6 +42,26 @@ describe('ClaudeChatParser', () => {
   it('ignores lines that are not JSON', () => {
     expect(parse(new ClaudeChatParser(), ['not json', ''])).toEqual([]);
   });
+
+  it('claude tool item carries the paired duration', () => {
+    expect(parse(new ClaudeChatParser(), readFixture('claude-timed.ndjson'))).toEqual([
+      { kind: 'tool', text: 'Grep TODO' },
+      { kind: 'text', text: 'Running the tests.' },
+      { kind: 'tool', text: 'Bash pnpm test', durationMs: 2400 },
+      { kind: 'tool', text: 'Read src/app.ts' },
+    ]);
+  });
+
+  it('an item gains its duration once the result line is added later', () => {
+    const lines = readFixture('claude-timed.ndjson');
+    const parser = new ClaudeChatParser();
+    const before = parse(parser, lines.slice(0, 5));
+
+    const after = parse(parser, lines.slice(5));
+
+    expect(before.find(item => item.text === 'Bash pnpm test')?.durationMs).toBeUndefined();
+    expect(after.find(item => item.text === 'Bash pnpm test')?.durationMs).toBe(2400);
+  });
 });
 
 describe('AgyChatParser', () => {
@@ -50,6 +70,15 @@ describe('AgyChatParser', () => {
       { kind: 'text', text: 'Reading the plan now.' },
       { kind: 'tool', text: 'view_file' },
       { kind: 'text', text: '## Findings\n\n1. High: the plan skips migrations.\n\nVERDICT: FAIL' },
+    ]);
+  });
+
+  it('agy tool item carries the duration', () => {
+    expect(parse(new AgyChatParser(), readFixture('agy-timed.ndjson'))).toEqual([
+      { kind: 'tool', text: 'view_file', durationMs: 2400 },
+      { kind: 'tool', text: 'run_command', durationMs: 350 },
+      { kind: 'tool', text: 'grep_search' },
+      { kind: 'tool', text: 'list_dir' },
     ]);
   });
 

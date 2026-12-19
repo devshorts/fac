@@ -1,5 +1,5 @@
 import type { RunnerKind } from '../config/schema.js';
-import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest } from './runner.js';
+import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest, ToolCallParser } from './runner.js';
 
 import { OLLAMA_MODEL_RULE } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
@@ -73,5 +73,9 @@ export class OllamaRunner implements AgentRunner {
     const outcome = await new ClaudeRunner({ ...this.options, processEnv }).run(request);
 
     return { ...outcome, sessionCostUsd: outcome.sessionCostUsd === undefined ? undefined : 0 };
+  }
+
+  toolCallParser(): ToolCallParser {
+    return this.claude.toolCallParser();
   }
 }

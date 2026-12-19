@@ -1,35 +1,37 @@
 import type { JsonObject } from '../json/json-object.js';
-import type { AgentChatItem, ChatLogParser } from './runner.js';
+import type { AgyStep } from './agy-protocol.js';
+import type { AgentChatItem, ChatLogParser, ToolCallTiming } from './runner.js';
 
-import { type AgyStep, parseAgyLine } from './agy-protocol.js';
-import { objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { objectArrayField, objectField, stringField } from './json-line.js';
 import { claudeTaskNotification, claudeToolSummary } from './log-format.js';
+import { AgyToolCalls, ClaudeToolCalls } from './tool-call-parsers.js';
 
-function claudeBlockItem(block: JsonObject): AgentChatItem | undefined {
-  const type = stringField(block, 'type');
-  const text = stringField(block, 'text') ?? '';
-  if (type === 'text' && text.trim().length > 0) {
-    return { kind: 'text', text };
-  }
-  if (type === 'tool_use') {
-    return { kind: 'tool', text: claudeToolSummary(block) };
-  }
+/** A chat item whose duration is read from its tool call, if it has one, each time items() runs. */
+interface ParsedItem {
+  readonly kind: AgentChatItem['kind'];
+  text: string;
+  readonly callIndex: number | undefined;
+}
 
-  return undefined;
+function chatItem(entry: ParsedItem, calls: readonly ToolCallTiming[]): AgentChatItem {
+  const durationMs = entry.callIndex === undefined ? undefined : calls[entry.callIndex]?.durationMs;
+
+  return { kind: entry.kind, text: entry.text, ...(durationMs === undefined ? {} : { durationMs }) };
 }
 
 /** Assistant text and tool calls from claude stream-json; thinking, tool output and results are left out. */
 export class ClaudeChatParser implements ChatLogParser {
-  private readonly collected: AgentChatItem[] = [];
+  private readonly collected: ParsedItem[] = [];
+  private readonly toolCalls = new ClaudeToolCalls();
 
   add(raw: string): void {
-    const record = parseJsonObject(raw);
+    const { record, callIndexes } = this.toolCalls.add(raw);
     if (record === undefined) {
       return;
     }
     const notification = claudeTaskNotification(record);
     if (notification !== undefined) {
-      this.collected.push({ kind: 'tool', text: notification });
+      this.collected.push({ kind: 'tool', text: notification, callIndex: undefined });
     }
     if (stringField(record, 'type') !== 'assistant') {
       return;
@@ -40,55 +42,58 @@ export class ClaudeChatParser implements ChatLogParser {
     }
 
     for (const block of objectArrayField(message, 'content')) {
-      const item = claudeBlockItem(block);
-      if (item !== undefined) {
-        this.collected.push(item);
+      if (stringField(block, 'type') === 'tool_use') {
+        this.collected.push({ kind: 'tool', text: claudeToolSummary(block), callIndex: callIndexes.get(block) });
+      } else {
+        this.addText(block);
       }
     }
   }
 
   items(): AgentChatItem[] {
-    return [...this.collected];
-  }
-}
+    const calls = this.toolCalls.calls();
 
-interface AgyEntry {
-  kind: AgentChatItem['kind'];
-  text: string;
+    return this.collected.map(entry => chatItem(entry, calls));
+  }
+
+  private addText(block: JsonObject): void {
+    const text = stringField(block, 'text') ?? '';
+    if (stringField(block, 'type') === 'text' && text.trim().length > 0) {
+      this.collected.push({ kind: 'text', text, callIndex: undefined });
+    }
+  }
 }
 
 /** Response steps (deltas joined) and tool starts from agy stream-json. Each init starts a new turn. */
 export class AgyChatParser implements ChatLogParser {
-  private readonly entries = new Map<string, AgyEntry>();
-  private turn = 0;
+  private readonly entries = new Map<string, ParsedItem>();
+  private readonly toolCalls = new AgyToolCalls();
 
   add(raw: string): void {
-    const line = parseAgyLine(raw);
-    if (line.kind === 'init') {
-      this.turn += 1;
-
-      return;
-    }
-    if (line.kind === 'step') {
-      this.addStep(line.step);
+    const { parsed, stepKey, started } = this.toolCalls.add(raw);
+    if (parsed.kind === 'step' && stepKey !== undefined) {
+      this.addStep(parsed.step, { stepKey, callIndex: started[0] });
     }
   }
 
   items(): AgentChatItem[] {
-    return [...this.entries.values()].filter(entry => entry.text.trim().length > 0).map(entry => ({ ...entry }));
+    const calls = this.toolCalls.calls();
+
+    return [...this.entries.values()]
+      .filter(entry => entry.text.trim().length > 0)
+      .map(entry => chatItem(entry, calls));
   }
 
-  private addStep(step: AgyStep): void {
-    const key = `${this.turn}:${step.index}`;
+  private addStep(step: AgyStep, at: { stepKey: string; callIndex: number | undefined }): void {
     if (step.type === 'agent_response') {
-      const entry = this.entries.get(key) ?? { kind: 'text', text: '' };
+      const entry = this.entries.get(at.stepKey) ?? { kind: 'text', text: '', callIndex: undefined };
       entry.text += step.textDelta;
-      this.entries.set(key, entry);
+      this.entries.set(at.stepKey, entry);
 
       return;
     }
-    if (step.type === 'tool' && step.toolName !== undefined && !this.entries.has(key)) {
-      this.entries.set(key, { kind: 'tool', text: step.toolName });
+    if (step.type === 'tool' && step.toolName !== undefined && !this.entries.has(at.stepKey)) {
+      this.entries.set(at.stepKey, { kind: 'tool', text: step.toolName, callIndex: at.callIndex });
     }
   }
 }

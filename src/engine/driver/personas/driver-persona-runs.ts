@@ -198,7 +198,7 @@ export class PersonaRuns {
 
     try {
       if (input.note !== undefined) {
-        new RunLog(started.logPath).appendNote(input.note);
+        new RunLog(started.logPath, this.deps.env).appendNote(input.note);
       }
 
       let runNote = input.note;
@@ -206,7 +206,7 @@ export class PersonaRuns {
       const available = await window.wait(input.channel, note => {
         runNote = runNote === undefined ? note : [runNote, note].join('\n');
         record.updateRun(started.runId, { note: runNote });
-        new RunLog(started.logPath).appendNote(note);
+        new RunLog(started.logPath, this.deps.env).appendNote(note);
       });
 
       const live: LiveRun = {

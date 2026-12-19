@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { RunnerKind } from '../config/schema.js';
+import type { JsonObject } from '../json/json-object.js';
 import type {
   AgentChatItem,
   AgentRunner,
@@ -9,10 +10,12 @@ import type {
   ResumeFailure,
   RunOutcome,
   RunRequest,
+  ToolCallParser,
+  ToolCallTiming,
 } from '../runners/runner.js';
 import type { RunTokens } from '../tasks/task-state.js';
 
-import { parseJsonObject, stringField } from '../runners/json-line.js';
+import { numberField, parseJsonObject, stringField } from '../runners/json-line.js';
 
 export interface ScriptedTurn {
   text: string;
@@ -51,6 +54,12 @@ export interface RecordedRun {
   messages: string[][];
 }
 
+function fakeToolCall(record: JsonObject): Omit<ToolCallTiming, 'line'> | undefined {
+  const summary = stringField(record, 'tool');
+
+  return summary === undefined ? undefined : { summary, durationMs: numberField(record, 'durationMs') };
+}
+
 /** An AgentRunner that plays back scripted runs instead of calling an LLM CLI. */
 export class FakeRunner implements AgentRunner {
   readonly runs: RecordedRun[] = [];
@@ -64,7 +73,10 @@ export class FakeRunner implements AgentRunner {
 
   constructor(readonly kind: RunnerKind = 'claude') {}
 
-  /** Each logged turn ({"text": ...}) becomes one text item; each {"tool": ...} line one tool item. */
+  /**
+   * Each logged turn ({"text": ...}) becomes one text item; each {"tool": ...} line one tool item, with the line's
+   * "durationMs" when it has one.
+   */
   chatParser(): ChatLogParser {
     const items: AgentChatItem[] = [];
 
@@ -72,12 +84,13 @@ export class FakeRunner implements AgentRunner {
       add(raw) {
         const record = parseJsonObject(raw);
         const text = record === undefined ? undefined : stringField(record, 'text');
-        const tool = record === undefined ? undefined : stringField(record, 'tool');
+        const call = record === undefined ? undefined : fakeToolCall(record);
         if (text !== undefined) {
           items.push({ kind: 'text', text });
         }
-        if (tool !== undefined) {
-          items.push({ kind: 'tool', text: tool });
+        if (call !== undefined) {
+          const { summary, durationMs } = call;
+          items.push({ kind: 'tool', text: summary, ...(durationMs === undefined ? {} : { durationMs }) });
         }
       },
       items: () => [...items],
@@ -124,6 +137,28 @@ export class FakeRunner implements AgentRunner {
     scripted.after?.();
 
     return outcome;
+  }
+
+  /** Each {"tool": ...} line is one call, timed by its "durationMs". */
+  toolCallParser(): ToolCallParser {
+    const calls: ToolCallTiming[] = [];
+    let lines = 0;
+
+    return {
+      add(raw) {
+        const record = parseJsonObject(raw);
+        const call = record === undefined ? undefined : fakeToolCall(record);
+        const line = lines;
+        lines += 1;
+        if (call === undefined) {
+          return { started: [] };
+        }
+        calls.push({ line, ...call });
+
+        return { started: [calls.length - 1] };
+      },
+      calls: () => [...calls],
+    };
   }
 
   private nextSessionId(): string {

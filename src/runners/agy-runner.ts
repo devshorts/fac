@@ -1,7 +1,7 @@
 import type { RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GroupProcess, ProcessLauncher } from '../process/process-launcher.js';
-import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest } from './runner.js';
+import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest, ToolCallParser } from './runner.js';
 
 import { AgyTurnText, buildAgyArgs, parseAgyLine } from './agy-protocol.js';
 import { AgyChatParser } from './chat-parsers.js';
@@ -9,6 +9,7 @@ import { readLines } from './line-reader.js';
 import { formatAgyLogLine } from './log-format.js';
 import { RunLog } from './run-log.js';
 import { DEFAULT_POLL_MS } from './run-timing.js';
+import { AgyToolCalls } from './tool-call-parsers.js';
 import { UsageMeter } from './usage-meter.js';
 
 export interface AgyRunnerOptions {
@@ -32,9 +33,10 @@ class AgyConversation {
   constructor(
     private readonly request: RunRequest,
     private readonly launcher: ProcessLauncher,
-    private readonly agyPath: string
+    private readonly agyPath: string,
+    env: RuntimeEnv
   ) {
-    this.log = new RunLog(request.logPath);
+    this.log = new RunLog(request.logPath, env);
     this.conversationId = request.resumeSessionId;
     this.awaitingResume = request.resumeSessionId !== undefined;
   }
@@ -151,10 +153,12 @@ class AgyConversation {
 export class AgyRunner implements AgentRunner {
   readonly kind: RunnerKind = 'agy';
   private readonly agyPath: string;
+  private readonly env: RuntimeEnv;
   private readonly launcher: ProcessLauncher;
 
   constructor(options: AgyRunnerOptions) {
     this.launcher = options.launcher;
+    this.env = options.env;
     this.agyPath = options.agyPath ?? 'agy';
   }
 
@@ -171,6 +175,10 @@ export class AgyRunner implements AgentRunner {
   }
 
   run(request: RunRequest): Promise<RunOutcome> {
-    return new AgyConversation(request, this.launcher, this.agyPath).execute();
+    return new AgyConversation(request, this.launcher, this.agyPath, this.env).execute();
+  }
+
+  toolCallParser(): ToolCallParser {
+    return new AgyToolCalls();
   }
 }

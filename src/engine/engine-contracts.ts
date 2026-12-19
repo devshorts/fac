@@ -14,7 +14,7 @@ import type { FailedCheckRun } from '../github/branch-checks.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { QueueMove } from '../queue/task-queue.js';
-import type { ChatLogParser } from '../runners/runner.js';
+import type { ChatLogParser, ToolCallParser } from '../runners/runner.js';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { SplitProposal } from '../tasks/split-proposal.js';
@@ -651,6 +651,8 @@ export interface FactoryAppApi {
   allDecisions(): DecisionEntry[];
   /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
   chatParser(run: RunRecord): ChatLogParser | undefined;
+  /** A fresh tool-call parser for the raw log of an agent run; undefined for runs without a runner. */
+  toolCallParser(run: RunRecord): ToolCallParser | undefined;
   /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */
   drive(taskId: string, options?: DriveOptions): Promise<DriveOutcome>;
   /**

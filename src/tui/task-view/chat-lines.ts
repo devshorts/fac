@@ -1,6 +1,8 @@
+import type { AgentChatItem } from '../../runners/runner.js';
 import type { Tone } from '../text/theme.js';
 
 import { type ChatBlock, toolRunSummary } from '../../views/chat-model.js';
+import { formatToolDuration } from '../../views/duration-label.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
 import { terminalText } from '../text/terminal-text.js';
@@ -9,7 +11,7 @@ import { clipSpans, wrapSpans } from '../text/word-wrap.js';
 export interface ChatLinesOptions {
   /** Columns available. */
   readonly width: number;
-  /** true: each tool call on its own dim line `tool: <call>`; false: runs of 2+ fold to toolRunSummary. */
+  /** true: each tool call on its own dim line `tool: <call> (<duration>)`; false: runs of 2+ fold to toolRunSummary. */
   readonly expandTools: boolean;
 }
 
@@ -54,9 +56,15 @@ function messageLines(block: Extract<ChatBlock, { kind: 'message' }>, width: num
   ];
 }
 
+function toolCallLine(call: AgentChatItem): string {
+  return call.durationMs === undefined
+    ? `tool: ${call.text}`
+    : `tool: ${call.text} (${formatToolDuration(call.durationMs)})`;
+}
+
 function toolLines(block: Extract<ChatBlock, { kind: 'tools' }>, options: ChatLinesOptions): StyledLine[] {
   const expanded = block.calls.length === 1 || options.expandTools;
-  const texts = expanded ? block.calls.map(call => `tool: ${call}`) : [toolRunSummary(block.calls)];
+  const texts = expanded ? block.calls.map(toolCallLine) : [toolRunSummary(block.calls.map(call => call.text))];
   const indent = span(' '.repeat(SPEAKER_COLUMN), 'text');
 
   return texts.flatMap(text =>

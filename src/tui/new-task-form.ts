@@ -2,30 +2,47 @@ import type { NewTaskInput, NewTaskResult } from '../engine/engine-contracts.js'
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { TextKeyScope } from './key-bindings.js';
 
+import { untilStopMessage } from '../views/brainstorm-text.js';
+
 /** The open new-task form: one text input, saved as the brief. */
 export interface NewTaskForm {
   /** The text the input opens with. */
   readonly initialText?: string;
   readonly error?: string;
+  /** The task starts with brainstorm mode on. */
+  readonly brainstorm?: true;
 }
 
 export const EMPTY_BRIEF_ERROR = 'Type what the task should do first.';
 
 const FORM_SCOPE: TextKeyScope = 'new-task-text';
 const FORM_PROMPT = 'New task: type what it should do';
+const BRAINSTORM_FORM_PROMPT = 'New task, brainstorm first: type what it should do';
+
+type BrainstormFlag = Pick<NewTaskForm, 'brainstorm'>;
+
+function brainstormFlag(on: boolean): BrainstormFlag {
+  return on ? { brainstorm: true } : {};
+}
 
 export function openForm(initialText?: string): NewTaskForm {
   return initialText === undefined ? {} : { initialText };
 }
 
-/** The form after a send of blank text. */
-export function blankForm(): NewTaskForm {
-  return { error: EMPTY_BRIEF_ERROR };
+/** The form after a send of blank text; the flag stays. */
+export function blankForm(form: BrainstormFlag): NewTaskForm {
+  return { error: EMPTY_BRIEF_ERROR, ...brainstormFlag(form.brainstorm === true) };
+}
+
+export function toggleBrainstorm(form: NewTaskForm): NewTaskForm {
+  const { initialText } = form;
+
+  return { ...(initialText === undefined ? {} : { initialText }), ...brainstormFlag(form.brainstorm !== true) };
 }
 
 /** No title, size or hold: the engine derives the title, intake picks the size, and the task starts when a slot is free. */
-export function formInput(text: string): NewTaskInput {
-  return { brief: text, after: [] };
+export function formInput(text: string, form: BrainstormFlag): NewTaskInput {
+  return { brief: text, after: [], ...brainstormFlag(form.brainstorm === true) };
 }
 
 /** "  (enter to create, esc to cancel)"; leaves out an action no key runs. */
@@ -47,7 +64,9 @@ export function formStatus(form: NewTaskForm, keys: KeyBindingSet): { text: stri
     return { text: form.error, error: true };
   }
 
-  return { text: `${FORM_PROMPT}${formHint(keys)}`, error: false };
+  const prompt = form.brainstorm === true ? BRAINSTORM_FORM_PROMPT : FORM_PROMPT;
+
+  return { text: `${prompt}${formHint(keys)}`, error: false };
 }
 
 function startOutcome(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
@@ -65,5 +84,7 @@ function startOutcome(input: NewTaskInput, result: NewTaskResult, startKey: stri
 export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
   const sized = input.size === undefined ? '' : `, size ${input.size}`;
 
-  return `Created ${result.task.id}${sized}; ${startOutcome(input, result, startKey)}.`;
+  const created = `Created ${result.task.id}${sized}; ${startOutcome(input, result, startKey)}.`;
+
+  return input.brainstorm === true ? `${created} ${untilStopMessage(result.task.id)}` : created;
 }

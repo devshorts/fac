@@ -1,3 +1,4 @@
+import { BRAINSTORM_KEYS } from './brainstorm/brainstorm-keys.js';
 import { GATE_BOARDS_KEYS } from './gate-boards/gate-boards-keys.js';
 import { GATE_TALK_KEYS, GATE_TALK_ROWS } from './gate-talk/gate-talk-keys.js';
 import { ANY_OTHER_KEY, type HelpSection, type HelpSectionId, type KeyBinding, sectionRows } from './key-binding.js';
@@ -37,6 +38,7 @@ export type CoreAction =
   | 'focus-prompt'
   | 'form-cancel'
   | 'form-submit-text'
+  | 'form-toggle-brainstorm'
   | 'gate-down'
   | 'gate-leave'
   | 'gate-pick'
@@ -98,6 +100,7 @@ export type CoreAction =
 
 /** Every feature module. The table and the help sections below place each one's rows and headings. */
 export const KEY_FEATURES = {
+  brainstorm: BRAINSTORM_KEYS,
   gateBoards: GATE_BOARDS_KEYS,
   gateTalk: GATE_TALK_KEYS,
   layoutRequest: LAYOUT_REQUEST_KEYS,
@@ -939,6 +942,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     description: 'Show or hide done, cancelled and split tasks',
     helpSection: 'views',
   },
+  ...sectionRows(KEY_FEATURES.brainstorm.bindings, 'everywhere'),
   {
     action: 'toggle-mouse',
     scopes: GENERAL_KEY_SCOPES,
@@ -1065,6 +1069,14 @@ const NEW_TASK_ROWS: readonly CoreBinding[] = [
     keys: ['enter'],
     description: 'Create the task from the text',
     footer: { label: 'create' },
+    helpSection: 'new-task',
+  },
+  {
+    action: 'form-toggle-brainstorm',
+    scopes: FORM_TEXT,
+    keys: ['ctrl+b'],
+    description: 'Start the task in brainstorm mode, or not',
+    footer: { label: 'brainstorm first' },
     helpSection: 'new-task',
   },
   {

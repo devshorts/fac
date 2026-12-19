@@ -310,7 +310,7 @@ describe('remapped keys in a text input', () => {
     const h = await started([], { 'new-task-text': { 'form-submit-text': ['ctrl+n'], 'form-cancel': ['ctrl+g'] } });
     await h.press('n');
     expect(h.statusRow()).toContain('(ctrl+n to create, ctrl+g to cancel)');
-    expect(h.footerRow()).toContain('ctrl+n create  ctrl+g cancel');
+    expect(h.footerRow()).toContain('ctrl+n create  ctrl+b brainstorm first  ctrl+g cancel');
 
     await h.press('Add CSV', KEYS.enter, KEYS.esc);
     expect(h.frame()).toContain('> Add CSV');

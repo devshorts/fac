@@ -1,6 +1,9 @@
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { TaskStatus } from '../tasks/task-state.js';
 
 import { RESUMABLE_STATUSES, TERMINAL_STATUSES } from '../tasks/task-state.js';
+
+const FOOTER_SILENT: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'brainstorming']);
 
 /** What the pause key does to a task. */
 export type PauseKeyEffect = 'pause' | 'resume' | 'start';
@@ -19,9 +22,12 @@ export function pauseKeyEffect(view: PausableView): PauseKeyEffect {
   return RESUMABLE_STATUSES.has(task.status) || stale || waitIsOver ? 'resume' : 'pause';
 }
 
-/** The effect the prompt's footer names; undefined without a task, or for one that is finished or waits at a gate. */
+/**
+ * The effect the prompt's footer names; undefined without a task, or for one that is finished, waits at a gate or is
+ * held for a talk.
+ */
 export function pauseKeyFooterEffect(view: PausableView | undefined): PauseKeyEffect | undefined {
-  if (view === undefined || view.task.status === 'awaiting_gate' || TERMINAL_STATUSES.has(view.task.status)) {
+  if (view === undefined || FOOTER_SILENT.has(view.task.status) || TERMINAL_STATUSES.has(view.task.status)) {
     return undefined;
   }
 

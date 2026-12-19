@@ -62,5 +62,5 @@ export const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = [
 /** Every scope where the one-letter task keys work. */
 export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', ...VIEW_TASK_KEY_SCOPES];
 
-/** Every scope where the keys that act on no task work. */
+/** Every scope where the keys that act on no task work, and the task keys that also work at the gate questions. */
 export const GENERAL_KEY_SCOPES: readonly KeyScope[] = [...TASK_KEY_SCOPES, 'gate', 'gate-tab'];

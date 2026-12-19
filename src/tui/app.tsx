@@ -95,7 +95,15 @@ import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
 import { NewTaskCard } from './new-task-card.js';
-import { blankForm, formInput, formStatus, newTaskConfirmation, type NewTaskForm, openForm } from './new-task-form.js';
+import {
+  blankForm,
+  formInput,
+  formStatus,
+  newTaskConfirmation,
+  type NewTaskForm,
+  openForm,
+  toggleBrainstorm,
+} from './new-task-form.js';
 import { pauseKeyFooterEffect } from './pause-key.js';
 import { confirmPrompt, type PendingConfirm } from './pending-confirm.js';
 import { promptLabels, promptRoute, replyToGate, reportSent, sayToAgent, sendPrompt } from './prompt-route.js';
@@ -1080,6 +1088,11 @@ export function App({
     closeNewTask: () => {
       setMode({ kind: 'browse' });
     },
+    toggleNewTaskBrainstorm: () => {
+      setMode(current =>
+        current.kind === 'new-task' ? { ...current, form: toggleBrainstorm(current.form) } : current
+      );
+    },
     armCancel: cancel.arm,
     disarmCancel: cancel.disarm,
   };
@@ -1463,9 +1476,10 @@ export function App({
 
   /** Closes the form before creating the task, so a thrown error still leaves the dashboard usable. */
   const createNewTask = (text: string): boolean => {
+    const form = appMode.kind === 'new-task' ? appMode.form : {};
     setMode({ kind: 'browse' });
     try {
-      const input = formInput(text);
+      const input = formInput(text, form);
       const result = app.newTask(input);
       controls.clearSearch();
       controls.select(result.task.id);
@@ -1487,7 +1501,7 @@ export function App({
       onSubmit={createNewTask}
       onBlank={() => {
         setFormDraft(EMPTY_EDITOR);
-        showNewTaskForm(blankForm());
+        showNewTaskForm(blankForm(appMode.kind === 'new-task' ? appMode.form : {}));
       }}
       onKeyAction={runAction}
     />

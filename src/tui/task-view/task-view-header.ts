@@ -6,7 +6,8 @@ import type { KeyAction } from '../key-bindings.js';
 import type { HeaderRows } from '../screen-layout.js';
 import type { Tone } from '../text/theme.js';
 
-import { brainstormSuffix } from '../../views/brainstorm-text.js';
+import { hasCurrentStageSession } from '../../engine/driver/stage/stage-session.js';
+import { brainstormNote, brainstormSuffix } from '../../views/brainstorm-text.js';
 import { lastNoteLine } from '../../views/last-note-line.js';
 import {
   gateKeyFile,
@@ -18,7 +19,7 @@ import {
 } from '../../views/task-labels.js';
 import { type StageProgress, stageStates } from '../../views/task-stages.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
-import { clipSpans } from '../text/word-wrap.js';
+import { clipSpans, truncateSpans } from '../text/word-wrap.js';
 
 /** ASCII only. */
 export type StatusGlyph = '...' | '+' | 'x';
@@ -99,6 +100,11 @@ const STALE_ACTIONS: readonly NoteKey[] = [
   { action: 'stop', label: 'stop' },
 ];
 
+const END_BRAINSTORM: NoteKey = { action: 'toggle-brainstorm', label: 'end brainstorm' };
+
+/** The note text keeps at least these columns before the keys are cut instead. */
+const MIN_NOTE_TEXT_COLUMNS = 20;
+
 const PILL_GAP = '  ';
 const KEY_GAP = '  ';
 const KEYS_ARROW = '   -> ';
@@ -117,6 +123,17 @@ function groupNote(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
   }
 
   return { glyph: '...', text, keys: [] };
+}
+
+/** How to talk with the agent of a held task and how to end the talk. */
+function heldNote({ task }: TaskView): HeaderNote | undefined {
+  const text = brainstormNote(task);
+  if (text === undefined) {
+    return undefined;
+  }
+  const talk: readonly NoteKey[] = hasCurrentStageSession(task) ? [{ action: 'talk', label: 'talk' }] : [];
+
+  return { glyph: '...', text, keys: [...talk, END_BRAINSTORM] };
 }
 
 /** What the note says about the stage; undefined when the task has nothing to say. */
@@ -149,6 +166,7 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
     case 'running':
       return groupNote(view, config);
     case 'brainstorming':
+      return heldNote(view);
     case 'cancelled':
     case 'done':
     case 'ready':
@@ -292,8 +310,16 @@ function keySpans(noteKeys: readonly NoteKey[], keys: KeyBindingSet): Span[] {
   return [span(KEYS_ARROW, 'dim'), ...entries];
 }
 
-function noteLine(note: HeaderNote, tone: Tone, keys: KeyBindingSet): StyledLine {
-  return { spans: [span(note.glyph, tone), span(` ${note.text}`, 'text'), ...keySpans(note.keys, keys)] };
+/** The glyph, the text and the keys; a line too wide loses the end of its text first, while enough of the text stays. */
+function noteLine(note: HeaderNote, tone: Tone, request: { keys: KeyBindingSet; width: number }): StyledLine {
+  const text = [span(note.glyph, tone), span(` ${note.text}`, 'text')];
+  const keySpansOfNote = keySpans(note.keys, request.keys);
+  const textColumns = request.width - spansWidth(keySpansOfNote);
+  if (textColumns < MIN_NOTE_TEXT_COLUMNS) {
+    return { spans: [...text, ...keySpansOfNote] };
+  }
+
+  return { spans: [...truncateSpans(text, textColumns), ...keySpansOfNote] };
 }
 
 /** Rows that headerLines fills. */
@@ -308,7 +334,7 @@ export function headerLines(
   keys: KeyBindingSet
 ): [StyledLine, StyledLine, ...StyledLine[]] {
   const { note, statusTone } = header;
-  const noteLines = note === undefined ? [] : [noteLine(note, statusTone, keys)];
+  const noteLines = note === undefined ? [] : [noteLine(note, statusTone, { keys, width })];
 
   return [
     titleLine(header, width),

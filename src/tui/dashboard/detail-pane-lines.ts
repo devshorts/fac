@@ -8,6 +8,7 @@ import type { LineEditorState } from '../line-editor.js';
 import { removeDependencyCommandLine } from '../../engine/tasks/queue/dependency-wait.js';
 import { stageHoldSubject } from '../../queue/stage-holds.js';
 import { isQueued } from '../../tasks/task-state.js';
+import { brainstormNote } from '../../views/brainstorm-text.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
 import { lastNoteLine } from '../../views/last-note-line.js';
 import {
@@ -137,8 +138,11 @@ function runningNoteLines({ task }: TaskView, width: number): StyledLine[] {
 
 function attentionLines({ view, attention, gatePanel, width }: GatePaneLinesRequest): readonly StyledLine[] {
   switch (attention.kind) {
-    case 'none':
-      return runningNoteLines(view, width);
+    case 'none': {
+      const heldNote = brainstormNote(view.task);
+
+      return heldNote === undefined ? runningNoteLines(view, width) : heading(heldNote, width);
+    }
     case 'dependencies':
       return [
         ...heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.ended)}`, width),
@@ -172,6 +176,7 @@ function attentionLines({ view, attention, gatePanel, width }: GatePaneLinesRequ
 
 const PROMPT_HINTS: Readonly<Record<PromptRoute, string>> = {
   'say-then-resume': 'say what to change, then resume',
+  brainstorm: 'talk with the agent',
   brief: BRIEF_PROMPT_HINT,
   reply: 'reply to the gate and move the task on',
   say: 'message the running agent',

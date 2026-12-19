@@ -4,8 +4,17 @@ import type { NewTaskResult } from '../engine/engine-contracts.js';
 import type { TaskState } from '../tasks/task-state.js';
 
 import { customKeys } from '../testing/key-overrides.js';
+import { untilStopMessage } from '../views/brainstorm-text.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
-import { blankForm, EMPTY_BRIEF_ERROR, formInput, formStatus, newTaskConfirmation, openForm } from './new-task-form.js';
+import {
+  blankForm,
+  EMPTY_BRIEF_ERROR,
+  formInput,
+  formStatus,
+  newTaskConfirmation,
+  openForm,
+  toggleBrainstorm,
+} from './new-task-form.js';
 
 function result(started: boolean): NewTaskResult {
   return { task: { id: 'T-007' } as TaskState, started };
@@ -20,7 +29,31 @@ describe('openForm', () => {
 
 describe('formInput', () => {
   it('passes the text as the brief with no title, size or hold', () => {
-    expect(formInput('Add CSV\nfor reports')).toEqual({ brief: 'Add CSV\nfor reports', after: [] });
+    expect(formInput('Add CSV\nfor reports', {})).toEqual({ brief: 'Add CSV\nfor reports', after: [] });
+  });
+
+  it('starts the task in brainstorm mode only with the flag on', () => {
+    expect(formInput('x', { brainstorm: true })).toEqual({ brief: 'x', after: [], brainstorm: true });
+  });
+});
+
+describe('toggleBrainstorm', () => {
+  it('turns the flag on and off again, and drops the error', () => {
+    const on = toggleBrainstorm(blankForm({}));
+
+    expect(on).toEqual({ brainstorm: true });
+    expect(toggleBrainstorm(on)).toEqual({});
+  });
+
+  it('keeps the text the input opened with', () => {
+    expect(toggleBrainstorm(openForm('Add CSV'))).toEqual({ initialText: 'Add CSV', brainstorm: true });
+  });
+});
+
+describe('blankForm', () => {
+  it('keeps the flag', () => {
+    expect(blankForm({ brainstorm: true })).toEqual({ error: EMPTY_BRIEF_ERROR, brainstorm: true });
+    expect(blankForm({})).toEqual({ error: EMPTY_BRIEF_ERROR });
   });
 });
 
@@ -32,8 +65,14 @@ describe('formStatus', () => {
     });
   });
 
+  it('says when the task starts in brainstorm mode', () => {
+    expect(formStatus({ brainstorm: true }, DEFAULT_KEY_BINDINGS).text).toBe(
+      'New task, brainstorm first: type what it should do  (enter to create, esc to cancel)'
+    );
+  });
+
   it('shows the blank-text error instead', () => {
-    expect(formStatus(blankForm(), DEFAULT_KEY_BINDINGS)).toEqual({ text: EMPTY_BRIEF_ERROR, error: true });
+    expect(formStatus(blankForm({}), DEFAULT_KEY_BINDINGS)).toEqual({ text: EMPTY_BRIEF_ERROR, error: true });
   });
 
   it.each([
@@ -69,6 +108,12 @@ describe('newTaskConfirmation', () => {
   ])('names the key $startKey that starts a held task', ({ startKey, expected }) => {
     expect(newTaskConfirmation({ brief: 'x', after: [], hold: { source: 'tui' } }, result(false), startKey)).toBe(
       expected
+    );
+  });
+
+  it('says when the task holds for a talk', () => {
+    expect(newTaskConfirmation({ brief: 'x', after: [], brainstorm: true }, result(false), 'p')).toBe(
+      `Created T-007; queued until a slot is free. ${untilStopMessage('T-007')}`
     );
   });
 });

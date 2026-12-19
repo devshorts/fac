@@ -350,6 +350,19 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'new-task-text')).toBeUndefined();
   });
 
+  it('turns brainstorm first on and off with ctrl+b in the new-task form', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('b', inkKey({ ctrl: true }), 'new-task-text')).toBe('form-toggle-brainstorm');
+    expect(DEFAULT_KEY_BINDINGS.resolve('b', inkKey(), 'new-task-text')).toBeUndefined();
+  });
+
+  it.each(GENERAL_KEY_SCOPES)('toggles brainstorm mode with H in %s', scope => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('H', inkKey({ shift: true }), scope)).toBe('toggle-brainstorm');
+  });
+
+  it.each(Object.keys(TEXT_SCOPE_TARGETS) as TextKeyScope[])('leaves H as text in %s', scope => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('H', inkKey({ shift: true }), scope)).toBeUndefined();
+  });
+
   it('folds, searches, moves between hunks, shows more, reloads and asks from the Files tab', () => {
     (['files', 'diff'] as const).forEach(scope => {
       expect(DEFAULT_KEY_BINDINGS.resolve('m', inkKey(), scope)).toBe('focus-file-chat');
@@ -494,7 +507,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'graph', expected: 'up/down scroll  left/right tab  esc close' },
     { scope: 'decisions', expected: 'up/down scroll  left/right task  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
-    { scope: 'new-task-text', expected: 'enter create  esc cancel' },
+    { scope: 'new-task-text', expected: 'enter create  ctrl+b brainstorm first  esc cancel' },
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {
     expect(
       DEFAULT_KEY_BINDINGS.footer(scope)

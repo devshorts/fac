@@ -52,6 +52,26 @@ describe('the layout keys', () => {
   );
 });
 
+describe('the brainstorm keys', () => {
+  it.each([
+    { action: 'toggle-brainstorm', scope: 'dashboard' },
+    { action: 'form-toggle-brainstorm', scope: 'new-task-text' },
+  ] as const)('has $action in the ? overlay and the README key table', ({ action, scope }) => {
+    const key = DEFAULT_KEY_BINDINGS.keyText(action, scope);
+    const description = KEY_BINDINGS.find(row => row.action === action)?.description ?? '';
+
+    expect(
+      overlayText(DEFAULT_KEY_BINDINGS).some(line => line.startsWith(`${key} `) && line.endsWith(description))
+    ).toBe(true);
+
+    const row = readReadme()
+      .split('\n')
+      .find(line => line.startsWith(`| ${key} `));
+
+    expect(row?.toLowerCase()).toContain(`| ${description.toLowerCase()}`);
+  });
+});
+
 function overlayText(keys: KeyBindingSet): string[] {
   return helpLines(100, keys).map(lineText);
 }
@@ -260,7 +280,7 @@ describe('helpLines', () => {
 
     expect(text.some(line => /^n +New task: type what it should do$/.test(line))).toBe(true);
 
-    expect(section.slice(1, 3).map(line => line.split(/ {2,}/)[0])).toEqual(['enter', 'esc']);
+    expect(section.slice(1, 4).map(line => line.split(/ {2,}/)[0])).toEqual(['enter', 'ctrl+b', 'esc']);
   });
 
   it('starts every description at the column the longest default keys need', () => {

@@ -18,7 +18,7 @@ export type FileChatRoute = 'new-task' | PromptRoute;
  * A question about a file does not resume a task that a person paused. A ready task that has run keeps the message for
  * its next run; a done, cancelled or split one has none, so the message starts a new task.
  */
-export function fileChatRoute(task: Pick<TaskState, 'kind' | 'runs' | 'status'>): FileChatRoute {
+export function fileChatRoute(task: Pick<TaskState, 'kind' | 'runs' | 'stage' | 'status'>): FileChatRoute {
   if (task.status === 'paused') {
     return 'say';
   }
@@ -57,6 +57,7 @@ export function sendFileChat(
 
 const SENT_WORDS: Readonly<Record<PromptRoute, (task: FileChatSubject['task']) => string>> = {
   brief: () => 'Sent to update the brief.',
+  brainstorm: () => 'Sent.',
   say: () => 'Sent.',
   reply: task => `Replied to the ${task.stage} gate.`,
   'say-then-resume': task => `Sent and resumed ${task.id}.`,
@@ -80,6 +81,7 @@ function destination(task: FileChatSubject['task'], persona: string | undefined)
   switch (fileChatRoute(task)) {
     case 'brief':
       return 'Update the brief';
+    case 'brainstorm':
     case 'say':
       return agent;
     case 'reply':
@@ -106,6 +108,7 @@ export function fileChatPlaceholder(route: FileChatRoute, hunk: ChangedHunk | un
   switch (route) {
     case 'brief':
       return BRIEF_PROMPT_HINT;
+    case 'brainstorm':
     case 'say':
       return `type a question about ${hunk === undefined ? 'this file' : 'these lines'}`;
     case 'reply':

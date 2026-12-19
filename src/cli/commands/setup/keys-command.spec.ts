@@ -46,13 +46,13 @@ describe('fac keys', () => {
       `${fixture.file} (not found, using defaults)`,
       '',
       'dashboard',
-      '  up                 up/k',
-      '  down               down/j',
+      '  up                      up/k',
+      '  down                    down/j',
     ]);
 
     expect(lines.filter(line => /^[a-z-]+$/.test(line))).toEqual([...KEY_SCOPES]);
     expect(lines.filter(line => line.startsWith('  '))).toHaveLength(KEY_BINDINGS.flatMap(row => row.scopes).length);
-    expect(lines).toContain('  help-close         any other key');
+    expect(lines).toContain('  help-close              any other key');
     expect(lines.join('\n')).not.toContain('(user)');
   });
 
@@ -60,31 +60,32 @@ describe('fac keys', () => {
     const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
     const overview = lines.slice(lines.indexOf('overview') + 1, lines.indexOf('text'));
 
-    expect(overview).toContain('  next-card          tab');
-    expect(overview).toContain('  prev-card          shift+tab');
+    expect(overview).toContain('  next-card               tab');
+    expect(overview).toContain('  prev-card               shift+tab');
   });
 
   it('lists the keys of the gate questions', async () => {
     const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
     const start = lines.indexOf('gate');
 
-    expect(lines).toContain('  focus-gate         right/l/tab');
+    expect(lines).toContain('  focus-gate              right/l/tab');
 
-    expect(lines.slice(start + 1, start + 15)).toEqual([
-      '  gate-up            up/k',
-      '  gate-down          down/j',
-      '  gate-pick          enter/space',
-      '  gate-submit        a',
-      '  gate-leave         esc/left/h',
-      '  gate-talk-focus    t',
-      '  open-boards        w',
-      '  toggle-mouse       M',
-      '  help               ?',
-      '  toggle-edit-mode   V',
-      '  ask-layout         E',
-      '  undo-layout        U',
-      '  reset-layout       0',
-      '  quit               q',
+    expect(lines.slice(start + 1, start + 16)).toEqual([
+      '  gate-up                 up/k',
+      '  gate-down               down/j',
+      '  gate-pick               enter/space',
+      '  gate-submit             a',
+      '  gate-leave              esc/left/h',
+      '  gate-talk-focus         t',
+      '  open-boards             w',
+      '  toggle-brainstorm       H',
+      '  toggle-mouse            M',
+      '  help                    ?',
+      '  toggle-edit-mode        V',
+      '  ask-layout              E',
+      '  undo-layout             U',
+      '  reset-layout            0',
+      '  quit                    q',
     ]);
   });
 
@@ -93,9 +94,13 @@ describe('fac keys', () => {
     const gateTab = lines.slice(lines.indexOf('gate-tab') + 1, lines.indexOf('gate-tab-prompt'));
     const prompt = lines.slice(lines.indexOf('gate-tab-prompt') + 1, lines.indexOf('tabs'));
 
-    expect(gateTab).toContain('  focus-prompt       m');
-    expect(gateTab).toContain('  nav-back           esc/left/h');
-    expect(prompt.filter(line => line !== '')).toEqual(['  send-prompt        enter', '  nav-back           esc']);
+    expect(gateTab).toContain('  focus-prompt            m');
+    expect(gateTab).toContain('  nav-back                esc/left/h');
+
+    expect(prompt.filter(line => line !== '')).toEqual([
+      '  send-prompt             enter',
+      '  nav-back                esc',
+    ]);
   });
 
   it('lists the keys of an own answer, of the prompt before the answers are sent and of the message input', async () => {
@@ -103,15 +108,15 @@ describe('fac keys', () => {
     const start = lines.indexOf('gate-input');
 
     expect(lines.slice(start + 1, lines.indexOf('gate-tab')).filter(line => line !== '')).toEqual([
-      '  gate-text-done     enter/esc',
+      '  gate-text-done          enter/esc',
       'gate-confirm',
-      '  confirm-yes        y',
-      '  confirm-no         n/esc',
+      '  confirm-yes             y',
+      '  confirm-no              n/esc',
       'gate-talk',
-      '  send-message       enter',
-      '  gate-talk-up       up',
-      '  gate-talk-down     down',
-      '  gate-talk-leave    esc',
+      '  send-message            enter',
+      '  gate-talk-up            up',
+      '  gate-talk-down          down',
+      '  gate-talk-leave         esc',
     ]);
   });
 
@@ -119,15 +124,15 @@ describe('fac keys', () => {
     const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
     const confirm = lines.slice(lines.indexOf('confirm') + 1, lines.indexOf('help'));
 
-    expect(confirm).toContain('  nav-up             up/k');
-    expect(confirm).toContain('  nav-down           down/j');
+    expect(confirm).toContain('  nav-up                  up/k');
+    expect(confirm).toContain('  nav-down                down/j');
   });
 
   it('lists the key that clears the search and the status message', async () => {
     const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
     const dashboard = lines.slice(lines.indexOf('dashboard') + 1, lines.indexOf('prompt'));
 
-    expect(dashboard).toContain('  clear-search       esc');
+    expect(dashboard).toContain('  clear-search            esc');
   });
 
   it("marks the user's keys and shows unbound actions", async () => {
@@ -136,10 +141,10 @@ describe('fac keys', () => {
     const lines = (await facKeys(fixture)).split('\n');
 
     expect(lines[0]).toBe(fixture.file);
-    expect(lines).toContain('  approve            g/ctrl+a (user)');
-    expect(lines).toContain('  graph              G (user)');
-    expect(lines).toContain('  down               (none) (user)');
-    expect(lines).toContain('  approve            a');
+    expect(lines).toContain('  approve                 g/ctrl+a (user)');
+    expect(lines).toContain('  graph                   G (user)');
+    expect(lines).toContain('  down                    (none) (user)');
+    expect(lines).toContain('  approve                 a');
   });
 
   it('fails on an invalid file', async () => {

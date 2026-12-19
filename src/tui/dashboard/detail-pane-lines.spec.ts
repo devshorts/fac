@@ -8,6 +8,7 @@ import type { TaskArtifacts } from '../../views/task-artifacts.js';
 import { agentRun, taskView, type TaskViewOptions } from '../../testing/fake-factory-app.js';
 import { GateFixture } from '../../testing/gate-fixture.js';
 import { lineAt } from '../../testing/line-at.js';
+import { brainstormNote } from '../../views/brainstorm-text.js';
 import { dashboardRows } from '../../views/task-order.js';
 import { gatePanelLines } from '../gate-panel/gate-panel-lines.js';
 import { initialGatePanel } from '../gate-panel/gate-panel-state.js';
@@ -384,6 +385,36 @@ describe('detailPaneLines', () => {
 
     expect(lines[0]?.spans[0]?.tone).toBe('yellow');
     expect(promptIndex).toBe(1);
+  });
+
+  it('opens a held task with how to talk and how to end, above the talk prompt', () => {
+    const run = agentRun('r1', { stage: 'build', persona: 'builder', startedAt: '2026-01-01T10:05:00.000Z' });
+
+    const view = taskView('T-001', {
+      status: 'brainstorming',
+      stage: 'build',
+      runs: [{ ...run, sessionId: 'sess-1' }],
+      brainstorm: { held: { next: 'gate', talked: false } },
+    });
+
+    const { lines, promptIndex } = detailPaneLines(request({ view, attention: { kind: 'none' }, width: 120 }));
+
+    expect(lines.slice(0, 2).map(lineText)).toEqual([brainstormNote(view.task), '> m: talk with the agent']);
+    expect(lines[0]?.spans[0]?.tone).toBe('yellow');
+    expect(promptIndex).toBe(1);
+  });
+
+  it('opens a held task with no session with the note and no prompt', () => {
+    const view = taskView('T-001', {
+      status: 'brainstorming',
+      stage: 'build',
+      brainstorm: { held: { next: 'gate', talked: false } },
+    });
+
+    const lines = texts(request({ view, attention: { kind: 'none' }, width: 120 }));
+
+    expect(lines[0]).toBe(brainstormNote(view.task));
+    expect(lines.some(line => line.startsWith('> m:'))).toBe(false);
   });
 
   it.each([

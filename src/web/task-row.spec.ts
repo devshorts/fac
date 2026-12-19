@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { personaEntries } from '../config/schema.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { agentRun, FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
@@ -126,6 +126,33 @@ describe('buildTaskRow over a fake app', () => {
     expect(row).toMatchObject({ waiting: 'end brainstorm', next: { kind: 'none' } });
     expect(row.next).toHaveProperty('note', expect.stringContaining('fac brainstorm T-001 --off'));
     expect(row.gate).toBeUndefined();
+  });
+
+  it('tells a held task with a session how to talk with its agent', () => {
+    const run = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
+
+    const view = taskView('T-001', {
+      status: 'brainstorming',
+      runs: [{ ...run, sessionId: 'sess-1' }],
+      brainstorm: { held: { next: 'gate', talked: false } },
+    });
+
+    const app = new FakeFactoryApp(new FactoryPaths('/repo'), [view]);
+
+    const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, view));
+
+    expect(row.next).toMatchObject({ kind: 'none' });
+    expect(row.next).toHaveProperty('note', expect.stringContaining('fac say T-001'));
+    expect(row.next).toHaveProperty('note', expect.stringContaining('fac brainstorm T-001 --off'));
+  });
+
+  it('gives a running task with brainstorm mode on no note', () => {
+    const view = taskView('T-001', { status: 'running', brainstorm: {} });
+    const app = new FakeFactoryApp(new FactoryPaths('/repo'), [view]);
+
+    const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, view));
+
+    expect(row.next).toBeUndefined();
   });
 
   it('tells how to go on without a cancelled dependency', () => {

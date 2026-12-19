@@ -8,6 +8,8 @@ import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness
 import { PALETTE } from '../views/palette.js';
 import { EMPTY_BRIEF_ERROR } from './new-task-form.js';
 
+const CTRL_B = '\u0002';
+
 const harnesses: TuiHarness[] = [];
 
 async function started(
@@ -51,7 +53,7 @@ describe('TUI new-task form', () => {
 
     await h.waitFor(frame => frame.includes('New task'));
     expect(h.statusRow()).toContain('(enter to create, esc to cancel)');
-    expect(h.footerRow()).toContain('enter create  esc cancel');
+    expect(h.footerRow()).toContain('enter create  ctrl+b brainstorm first  esc cancel');
     expect(handoff.runs).toEqual([]);
   });
 
@@ -68,6 +70,31 @@ describe('TUI new-task form', () => {
     await h.waitFor(frame => frame.includes('Created T-003; queued until a slot is free.'));
     expect(calls(h)).toEqual([{ brief: 'Add CSV export', after: [] }]);
     expect(frames.join('\n')).not.toMatch(/Size:|Brief:|Start:/);
+  });
+
+  it('ctrl+b starts the task in brainstorm mode', async () => {
+    const h = await started();
+    await h.press('n');
+    await h.type('Add CSV export');
+
+    await h.press(CTRL_B);
+    await h.waitFor(() => h.statusRow().includes('New task, brainstorm first'));
+    await h.press(KEYS.enter);
+
+    await h.waitFor(() => h.statusRow().includes('Brainstorm mode on for T-003.'));
+    expect(calls(h)).toEqual([{ brief: 'Add CSV export', after: [], brainstorm: true }]);
+  });
+
+  it('ctrl+b twice leaves brainstorm mode off', async () => {
+    const h = await started();
+    await h.press('n');
+    await h.type('Add CSV export');
+
+    await h.press(CTRL_B, CTRL_B);
+    await h.press(KEYS.enter);
+
+    await h.waitFor(frame => frame.includes('Created T-003'));
+    expect(calls(h)).toEqual([{ brief: 'Add CSV export', after: [] }]);
   });
 
   it('shows pasted line breaks as rows of the card', async () => {

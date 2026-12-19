@@ -15,6 +15,7 @@ import { RecordingGateTalk } from '../testing/recording-gate-talk.js';
 import { RecordingStagePicker } from '../testing/recording-stage-picker.js';
 import { SplitFixture } from '../testing/split-fixture.js';
 import { UiConfigFixture } from '../testing/ui-config-fixture.js';
+import { brainstormNote } from '../views/brainstorm-text.js';
 import { initialGatePanel } from './gate-panel/gate-panel-state.js';
 import { type DispatchedAction, type KeyActionDeps, keyActionHandlers, type TuiControls } from './key-actions.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
@@ -58,6 +59,7 @@ class RecordingControls implements TuiControls {
   fileChatFocuses = 0;
   readonly folderToggles: string[] = [];
   readonly foldToggles: string[] = [];
+  formBrainstormToggles = 0;
   formsClosed = 0;
   formsOpened = 0;
   readonly gateFocuses: GateTarget[] = [];
@@ -277,6 +279,10 @@ class RecordingControls implements TuiControls {
     this.mouseToggles += 1;
   }
 
+  toggleNewTaskBrainstorm(): void {
+    this.formBrainstormToggles += 1;
+  }
+
   toggleTaskGraph(): void {
     this.taskGraphToggles += 1;
   }
@@ -340,6 +346,22 @@ async function pressPause(h: DriverHarness, taskId: string): Promise<string[]> {
 function taskWithStatus(h: DriverHarness, status: TaskStatus): string {
   const task = h.newTask(`A ${status} task`);
   h.store.save({ ...task, status });
+
+  return task.id;
+}
+
+/** A task held for a talk at build, after a builder run with `sessionId`. */
+function heldTask(h: DriverHarness, sessionId: string | undefined): string {
+  const task = h.newTask('A held task');
+  const run = { runId: 'r1', stage: 'build', kind: 'persona', persona: 'builder', startedAt: h.at() } as const;
+
+  h.store.save({
+    ...task,
+    stage: 'build',
+    status: 'brainstorming',
+    brainstorm: { held: { next: 'gate', talked: false } },
+    runs: [sessionId === undefined ? run : { ...run, sessionId }],
+  });
 
   return task.id;
 }
@@ -600,6 +622,26 @@ describe('dashboard pane keys', () => {
 
     expect(controls.promptFocuses).toBe(1);
     expect(controls.notices).toEqual([]);
+  });
+
+  it('m focuses the prompt of a held task whose agent has a session', async () => {
+    const h = harness();
+    const taskId = heldTask(h, 'sess-1');
+
+    const { controls } = await press(h, { taskId, action: 'focus-prompt' });
+
+    expect(controls.promptFocuses).toBe(1);
+    expect(controls.notices).toEqual([]);
+  });
+
+  it('m tells how to go on from a held task with no session to talk to', async () => {
+    const h = harness();
+    const taskId = heldTask(h, undefined);
+
+    const { controls } = await press(h, { taskId, action: 'focus-prompt' });
+
+    expect(controls.promptFocuses).toBe(0);
+    expect(controls.notices).toEqual([brainstormNote(h.task(taskId))]);
   });
 
   it('m says why there is nothing to message on a done task', async () => {
@@ -1127,6 +1169,15 @@ describe('new-task form', () => {
     const { controls } = await press(h, { action: 'new' });
 
     expect(controls.formsOpened).toBe(1);
+  });
+
+  it('form-toggle-brainstorm flips the flag of the open form', async () => {
+    const h = harness();
+
+    const { controls } = await press(h, { action: 'form-toggle-brainstorm' });
+
+    expect(controls.formBrainstormToggles).toBe(1);
+    expect(controls.notices).toEqual([]);
   });
 
   it('form-cancel closes the form and creates nothing', async () => {

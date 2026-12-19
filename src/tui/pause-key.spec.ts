@@ -14,6 +14,7 @@ describe('pauseKeyFooterEffect', () => {
     { name: 'no longer waiting', task: { status: 'awaiting_tasks' }, effect: 'resume' },
     { name: 'paused', task: { status: 'paused' }, effect: 'resume' },
     { name: 'gated', task: { status: 'awaiting_gate' }, effect: undefined },
+    { name: 'brainstorming', task: { status: 'brainstorming' }, effect: undefined },
     { name: 'done', task: { status: 'done' }, effect: undefined },
     { name: 'cancelled', task: { status: 'cancelled' }, effect: undefined },
   ])('is $effect for a $name task', ({ task, effect }) => {

@@ -22,6 +22,8 @@ class RecordingApp {
 
 describe('promptRoute', () => {
   const runs = [agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' })];
+  const sessions = runs.map(run => ({ ...run, sessionId: 'sess-1' }));
+  const brainstorm = { held: { next: 'gate', talked: false } } as const;
 
   it.each<{ name: string; task: TaskViewOptions; route: ReturnType<typeof promptRoute> }>([
     { name: 'blocked', task: { status: 'blocked', runs }, route: 'say-then-resume' },
@@ -35,6 +37,8 @@ describe('promptRoute', () => {
     { name: 'paused', task: { status: 'paused' }, route: 'say-then-resume' },
     { name: 'done', task: { status: 'done', runs }, route: undefined },
     { name: 'cancelled', task: { status: 'cancelled' }, route: undefined },
+    { name: 'brainstorming', task: { status: 'brainstorming', runs: sessions, brainstorm }, route: 'brainstorm' },
+    { name: 'brainstorming without a session', task: { status: 'brainstorming', runs, brainstorm }, route: undefined },
   ])('routes a $name task to $route', ({ task, route }) => {
     expect(promptRoute(taskView('T-001', task).task)).toBe(route);
   });
@@ -46,6 +50,7 @@ describe('promptLabels', () => {
     ['say', 'send'],
     ['brief', 'update brief'],
     ['say-then-resume', 'send and resume'],
+    ['brainstorm', 'send'],
   ] as const)('names a %s route "%s" on the key that sends', (route, label) => {
     expect(promptLabels(route)).toEqual({ 'send-prompt': label });
   });
@@ -100,6 +105,15 @@ describe('sendPrompt', () => {
     expect(sendPrompt(app, { taskId: 'T-001', route: 'say', text: 'Smaller, please.' })).toBe('Sent to T-001.');
     expect(app.say).toHaveBeenCalledWith('T-001', 'Smaller, please.');
     expect(app.resume).not.toHaveBeenCalled();
+  });
+
+  it('says to a held task without resuming it or answering a gate', () => {
+    const app = new RecordingApp();
+
+    expect(sendPrompt(app, { taskId: 'T-001', route: 'brainstorm', text: 'Why two tables?' })).toBe('Sent to T-001.');
+    expect(app.say).toHaveBeenCalledExactlyOnceWith('T-001', 'Why two tables?');
+    expect(app.resume).not.toHaveBeenCalled();
+    expect(app.reply).not.toHaveBeenCalled();
   });
 });
 

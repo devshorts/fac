@@ -12,6 +12,7 @@ import type { FocusKey } from './task-view/task-view-focus.js';
 
 import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued } from '../tasks/task-state.js';
+import { brainstormNote } from '../views/brainstorm-text.js';
 import { resumedText } from '../views/start-outcome.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
@@ -127,6 +128,8 @@ export interface TuiControls extends ChangeTreeControls, TaskGraphControls {
   /** Opens the new-task form. */
   openNewTask(): void;
   closeNewTask(): void;
+  /** Flips whether the open new-task form starts its task in brainstorm mode; does nothing with no form open. */
+  toggleNewTaskBrainstorm(): void;
   /** Arms the cancel of a task once its notice is read and shown; another key or CANCEL_ARM_MS disarms it. */
   armCancel(armed: ArmedCancel, readNotice: () => Promise<string>): Promise<void>;
   disarmCancel(): void;
@@ -484,6 +487,12 @@ function focusPrompt(deps: KeyActionDeps): void {
   }
   const { task } = requireSelected(deps);
   if (promptRoute(task) === undefined) {
+    const heldNote = brainstormNote(task);
+    if (heldNote !== undefined) {
+      deps.controls.notify(heldNote);
+
+      return;
+    }
     const key = pressedKey(deps, 'focus-prompt');
 
     deps.controls.notify(
@@ -631,6 +640,7 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'next-hunk': false,
   'focus-file-chat': false,
   'form-cancel': false,
+  'form-toggle-brainstorm': false,
 };
 
 assertDistinctActions([
@@ -645,6 +655,7 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   ...KEY_FEATURES.gateBoards.changesTasks,
   ...KEY_FEATURES.gateTalk.changesTasks,
   ...KEY_FEATURES.layoutRequest.changesTasks,
+  ...KEY_FEATURES.brainstorm.changesTasks,
 };
 
 export function changesTasks(action: DispatchedAction): boolean {
@@ -887,6 +898,9 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     'form-cancel': () => {
       cancelNewTask(deps);
     },
+    'form-toggle-brainstorm': () => {
+      controls.toggleNewTaskBrainstorm();
+    },
   };
 }
 
@@ -898,5 +912,6 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     ...KEY_FEATURES.gateBoards.handlers(deps, deps.gateBoards),
     ...KEY_FEATURES.gateTalk.handlers(deps, deps.gateTalk),
     ...KEY_FEATURES.layoutRequest.handlers(deps, deps.layoutRequest),
+    ...KEY_FEATURES.brainstorm.handlers(deps, undefined),
   };
 }

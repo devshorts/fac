@@ -36,6 +36,7 @@ function taskIn(status: TaskStatus, runs = [RUN]) {
 }
 
 const QUEUED = taskIn('ready', []);
+const HELD = taskIn('brainstorming', [{ ...RUN, sessionId: 'sess-1' }]);
 
 function request(status: TaskStatus, text = 'why?') {
   return { task: taskIn(status), file: FILE, hunk: HUNK, text };
@@ -64,6 +65,10 @@ describe('fileChatRoute', () => {
     expect(fileChatRoute(taskIn(status))).toBe(route);
   });
 
+  it('talks with the agent of a held task that has a session', () => {
+    expect(fileChatRoute(HELD)).toBe('brainstorm');
+  });
+
   it('sends a message about a queued task to the brief agent', () => {
     expect(fileChatRoute(QUEUED)).toBe('brief');
   });
@@ -88,6 +93,20 @@ describe('sendFileChat', () => {
 
     expect(app.say).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`);
     expect(words(result)).toBe('Sent to update the brief. The answer appears in Chat.  "why?"');
+  });
+
+  it('says the message to the agent of a held task', () => {
+    const app = fakeApp();
+
+    const result = sendFileChat(app, { ...request('brainstorming'), task: HELD });
+
+    expect(app.say).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`);
+    expect(app.reply).not.toHaveBeenCalled();
+    expect(words(result)).toBe('Sent. The answer appears in Chat.  "why?"');
+
+    expect(fileChatTitle({ ...request('brainstorming'), task: HELD, persona: 'reviewer', width: 120 })).toBe(
+      `To reviewer: ${CONTEXT}`
+    );
   });
 
   it('replies at a gate', () => {
@@ -167,6 +186,7 @@ describe('fileChatTitle', () => {
 describe('fileChatPlaceholder', () => {
   it.each([
     { route: 'say', expected: 'type a question about these lines' },
+    { route: 'brainstorm', expected: 'type a question about these lines' },
     { route: 'brief', expected: 'update the brief; does not start the task' },
     { route: 'reply', expected: 'type a reply; the stage runs again with it' },
     { route: 'say-then-resume', expected: 'type a message; the task resumes with it' },

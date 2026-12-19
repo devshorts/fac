@@ -4,10 +4,11 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { Tone } from '../text/theme.js';
 
 import { type TaskStatus, TaskStatusSchema } from '../../tasks/task-state.js';
-import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
+import { agentRun, taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { customKeys } from '../../testing/key-overrides.js';
 import { RunTimes } from '../../testing/run-times.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
+import { brainstormNote } from '../../views/brainstorm-text.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { lineText, type StyledLine } from '../text/styled-text.js';
 import { buildHeader, headerLines, headerRows, type TaskViewHeader } from './task-view-header.js';
@@ -20,6 +21,18 @@ function viewAt(status: TaskStatus, options: { stage?: string; note?: string; st
 
 function header(status: TaskStatus, options: { stage?: string; note?: string; stale?: boolean } = {}): TaskViewHeader {
   return buildHeader(viewAt(status, options), tuiTestConfig());
+}
+
+/** A task held for a talk at synthesize, after a run with or without a session. */
+function heldView(withSession: boolean): TaskView {
+  const run = agentRun('r1', { stage: 'synthesize', persona: 'synthesizer', startedAt: '2026-01-01T10:00:00.000Z' });
+
+  return taskView('T-001', {
+    status: 'brainstorming',
+    stage: 'synthesize',
+    runs: [withSession ? { ...run, sessionId: 'sess-1' } : run],
+    brainstorm: { held: { next: 'gate', talked: false } },
+  });
 }
 
 function powerlineHeader(...[status, options]: Parameters<typeof viewAt>): TaskViewHeader {
@@ -106,7 +119,6 @@ describe('buildHeader', () => {
     { status: 'running', pill: 'running', tone: 'cyan' },
     { status: 'ready', pill: 'ready', tone: 'dim' },
     { status: 'awaiting_tasks', pill: 'waiting on tasks', tone: 'dim' },
-    { status: 'brainstorming', pill: 'brainstorming', tone: 'yellow' },
     { status: 'done', pill: 'done', tone: 'green' },
     { status: 'cancelled', pill: 'cancelled', tone: 'dim' },
     { status: 'split', pill: 'split', tone: 'dim' },
@@ -117,6 +129,27 @@ describe('buildHeader', () => {
     expect(built.note).toBeUndefined();
     expect(headerLines(built, 120, DEFAULT_KEY_BINDINGS)).toHaveLength(2);
     expect(headerRows(built)).toBe(2);
+  });
+
+  it('tells a held task how to talk and how to end, with the talk and toggle keys', () => {
+    const built = buildHeader(heldView(true), tuiTestConfig());
+
+    expect(built).toMatchObject({ status: 'brainstorming', statusTone: 'yellow' });
+
+    expect(built.note).toEqual({
+      glyph: '...',
+      text: `synthesize: ${brainstormNote(heldView(true).task)}`,
+      keys: [
+        { action: 'talk', label: 'talk' },
+        { action: 'toggle-brainstorm', label: 'end brainstorm' },
+      ],
+    });
+  });
+
+  it('offers only the toggle key for a held task with no session to talk to', () => {
+    expect(buildHeader(heldView(false), tuiTestConfig()).note?.keys).toEqual([
+      { action: 'toggle-brainstorm', label: 'end brainstorm' },
+    ]);
   });
 
   it('marks a task that will hold for a talk', () => {
@@ -287,6 +320,30 @@ describe('headerLines', () => {
 
     expect(replyOnly).toBe('... synthesize: answer questions   -> r reply');
     expect(none).toBe('... synthesize: answer questions');
+  });
+
+  it("writes a held task's whole note and its keys on a wide terminal", () => {
+    const held = buildHeader(heldView(true), tuiTestConfig());
+
+    expect(noteRow(held, 200)).toBe(
+      `... synthesize: ${brainstormNote(heldView(true).task)}   -> t talk  H end brainstorm`
+    );
+  });
+
+  it('shortens the note text and keeps the keys when the line does not fit', () => {
+    const held = buildHeader(heldView(true), tuiTestConfig());
+
+    const row = noteRow(held, 80);
+
+    expect(row?.startsWith('... synthesize: Held for a talk')).toBe(true);
+    expect(row?.endsWith('...   -> t talk  H end brainstorm')).toBe(true);
+    expect(row).toHaveLength(80);
+  });
+
+  it('keeps the current clipping when the keys would leave too little room for the text', () => {
+    const row = noteRow(header('blocked', { note: 'x'.repeat(300) }), 59);
+
+    expect(row).toBe(`x synthesize: ${'x'.repeat(45)}`);
   });
 
   it('never repeats the status word or says Waiting on you', () => {

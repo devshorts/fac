@@ -42,7 +42,7 @@ describe('LogPrinter', () => {
     const out: string[] = [];
 
     const printer = new LogPrinter(app, 'T-001', {
-      io: { out: text => out.push(text), err: () => undefined, isTerminal: false },
+      io: { out: text => out.push(text), err: () => undefined, isOutClosed: () => false, isTerminal: false },
       raw: false,
     });
 
@@ -76,7 +76,7 @@ describe('LogPrinter', () => {
     const out: string[] = [];
 
     const printer = new LogPrinter(app, 'T-001', {
-      io: { out: text => out.push(text), err: () => undefined, isTerminal: false },
+      io: { out: text => out.push(text), err: () => undefined, isOutClosed: () => false, isTerminal: false },
       raw: false,
     });
 
@@ -93,6 +93,28 @@ describe('LogPrinter', () => {
 
     expect(polls).toBe(2);
     expect(out).toEqual(['== plan (skipped) run r2: size small is not in [medium, large]', '-- T-001 is done']);
+  });
+});
+
+describe('LogPrinter whose reader went away', () => {
+  it.each([
+    { following: 'a task', view: taskView('T-001', { status: 'running' }) },
+    {
+      following: 'a brief update',
+      view: taskView('T-001', { status: 'ready', briefChat: { status: 'updating', runs: [] } }),
+    },
+  ])('stops following $following', async ({ view }) => {
+    const app = new FakeFactoryApp(new FactoryPaths('/repo'), [view]);
+    let polls = 0;
+    const io = { out: () => undefined, err: () => undefined, isOutClosed: () => polls === 2, isTerminal: false };
+
+    await new LogPrinter(app, 'T-001', { io, raw: false }).follow(() => {
+      polls += 1;
+
+      return polls > 2 ? Promise.reject(new Error('still following')) : Promise.resolve('changed' as const);
+    });
+
+    expect(polls).toBe(2);
   });
 });
 

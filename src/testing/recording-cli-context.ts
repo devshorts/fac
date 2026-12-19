@@ -76,6 +76,7 @@ export class RecordingCliContext implements CliContext {
     this.io = {
       out: text => this.out.push(text),
       err: text => this.err.push(text),
+      isOutClosed: () => false,
       isTerminal: options.isTerminal ?? false,
     };
   }

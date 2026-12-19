@@ -9,6 +9,8 @@ import type { WebHost } from '../web/web-host.js';
 export interface CliIo {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
+  /** The reader of stdout went away, as when fac is piped into `head`; later output is dropped. */
+  readonly isOutClosed: () => boolean;
   /** stdout is a terminal, read once at the entry point; output may then carry color. */
   readonly isTerminal: boolean;
 }

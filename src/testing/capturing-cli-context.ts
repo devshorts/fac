@@ -21,6 +21,7 @@ export class CapturingCliContext implements CliContext {
     err: (text: string): void => {
       this.errLines.push(text);
     },
+    isOutClosed: (): boolean => false,
     isTerminal: false,
   };
   readonly outLines: string[] = [];

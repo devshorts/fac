@@ -91,7 +91,7 @@ export class LogPrinter {
   private async followBriefUpdate(nextChange: NextChange): Promise<void> {
     let waitingRescans = 0;
 
-    while (waitingRescans < MAX_WAITING_RESCANS) {
+    while (waitingRescans < MAX_WAITING_RESCANS && !this.options.io.isOutClosed()) {
       const view = this.app.getTask(this.taskId);
       const { briefChat } = view;
       const printed = this.step(lastBriefRun(view));
@@ -115,7 +115,7 @@ export class LogPrinter {
   }
 
   private async followTask(nextChange: NextChange): Promise<void> {
-    for (;;) {
+    while (!this.options.io.isOutClosed()) {
       const view = this.app.getTask(this.taskId);
       const printed = this.step(latestRuns(view.task.runs));
       if (printed === 0 && isSettled(view)) {

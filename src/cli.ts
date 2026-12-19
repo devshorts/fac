@@ -23,6 +23,7 @@ import { runTeedGit } from './git/teed-git-command.js';
 import { FactoryPaths } from './paths/factory-paths.js';
 import { UserConfigPaths } from './paths/user-config-paths.js';
 import { runAttachedShell } from './process/attached-shell.js';
+import { ClosableOutput } from './process/closable-output.js';
 import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/pid-lock-file.js';
 import { LinearTicketSource } from './tickets/linear-ticket-source.js';
@@ -30,9 +31,14 @@ import { launchTui } from './tui/launch-tui.js';
 import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
 
+const stdout = new ClosableOutput(process.stdout);
+
 const io: CliIo = {
-  out: text => process.stdout.write(`${text}\n`),
+  out: text => {
+    stdout.write(`${text}\n`);
+  },
   err: text => process.stderr.write(`${text}\n`),
+  isOutClosed: () => stdout.isClosed,
   isTerminal: isatty(process.stdout.fd),
 };
 

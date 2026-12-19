@@ -102,6 +102,39 @@ describe('a message at a gate', () => {
     expect(h.runner.runs[0]?.request.firstMessage).toContain(QUESTION);
   });
 
+  it('sent during a gated command stage reaches the agent after a second command stage', async () => {
+    const h = DriverHarness.create({
+      workflow: {
+        stages: [
+          {
+            name: 'lint',
+            description: 'Lint',
+            run: `echo '${inboxLine(QUESTION)}' >> "$FAC_TASK_DIR/inbox.jsonl"`,
+            gate: 'human',
+          },
+          { name: 'check', description: 'Check', run: 'true' },
+          { name: 'build', description: 'Build', persona: 'builder' },
+        ],
+      },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+    });
+
+    onTestFinished(() => h.dispose());
+    const task = h.newTask();
+
+    const gated = await h.drive(task.id);
+
+    expect(gated).toMatchObject({ status: 'awaiting_gate', stage: 'lint', pendingFeedback: QUESTION });
+
+    h.runner.enqueue({ turns: [{ text: 'Done.' }] });
+    h.app.approve(task.id, 'cli');
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.heldFeedback).toBeUndefined();
+    expect(h.runner.runs[0]?.request.firstMessage).toContain(QUESTION);
+  });
+
   it('is held when the session is gone, and a reply joins it', async () => {
     const h = gateHarness();
     const gated = await GateFixture.awaitingTask(h, {});

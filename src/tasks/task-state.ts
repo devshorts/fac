@@ -292,7 +292,10 @@ const TaskStateFieldsSchema = z.strictObject({
   approvedFiles: z.record(z.string().min(1), z.string().min(1)).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
-  /** Text sent with a resume; joins pendingFeedback when the next persona stage runs, so command stages keep it. */
+  /**
+   * Text for the next persona run: sent with a resume, or held by a stage with no personas; joins pendingFeedback when
+   * the next persona stage runs.
+   */
   heldFeedback: z.string().optional(),
   /** Stage whose gate got a reply, until the task waits at a gate again or leaves the stage; its skip rules do not apply. */
   repliedStage: z.string().optional(),

@@ -93,6 +93,8 @@ export type StageResult =
  * fail that goes back to onFail -> lowEffortFixes[onFail] = active when it had no entry and its fixWith selects
  *   low-effort for failure, spent when it had one.
  * conflict without onFail -> blocked (note=reason).
+ * fail and conflict at a stage with no personas -> pendingFeedback, unless it equals lastFailure.context, first joins
+ *   heldFeedback (heldFeedback, then text).
  * conflict (every branch) -> openConflict = { stage, since: now } when it has none and this stage or a later one has
  *   waitForConflicts; pass or skipped at a stage with waitForConflicts removes it.
  * blocked -> blocked whatever onFail says, note result.note or `<reason>; fix it, then fac resume <id>`; loops,
@@ -104,6 +106,8 @@ export type StageResult =
  *   ignores the gate.
  * fail, conflict and blocked (every branch) -> lastFailure = { stage, reason, context: failureContext }.
  * pass -> clears lastFailure when lastFailure.stage === stage.
+ * pass at a stage with no personas -> pendingFeedback, unless it equals lastFailure.context, joins heldFeedback before
+ *   the gate or the move; a persona stage's pass drops it.
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
  *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the note is
  *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
@@ -116,6 +120,8 @@ export type StageResult =
  *   else removes it.
  * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
  * done with noChanges set -> note as for no-changes.
+ * done without noChanges and with heldFeedback or pendingFeedback -> note
+ *   undeliveredFeedbackNote(joinTexts([heldFeedback, pendingFeedback])).
  * pass, skipped and no-changes, and a fail or conflict that goes back to onFail -> repliedStage and repliedWithAnswers
  *   removed; error, stopped, blocked and limit keep them; a retry of the same stage keeps repliedStage and removes
  *   repliedWithAnswers.
@@ -126,7 +132,7 @@ export type StageResult =
  *   skipped and path-hold never hold. The stop is reached at or past brainstormStopIndex, or when the task skips every
  *   stage up to it.
  * done -> brainstorm removed.
- * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
+ * Always sets updatedAt=now. pass clears pendingFeedback (held first at a stage with no personas) and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
   task: TaskState;
@@ -155,7 +161,8 @@ export type InboxEffect =
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate, but pendingFeedback
- *   (messages held at the gate) stays for the next agent run; else ignored.
+ *   (messages held at the gate) stays for the next agent run; a stage with no personas that runs next moves it to
+ *   heldFeedback (see pass and fail), and a task that ends done notes it; else ignored.
  * approve(stage) with pathHold: if awaiting_gate and stage === task.stage -> ready at the same stage, approvedFiles gains
  *   pathHold.contents, note, pathHold and gateHeldByFac removed, repliedStage and repliedWithAnswers kept;
  *   the driver checks the branch again before the stage runs.

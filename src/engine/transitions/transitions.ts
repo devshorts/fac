@@ -31,7 +31,7 @@ import { joinTexts } from '../join-texts.js';
 import { resumeFromProblem, stagesBetween } from '../workflow/resume-stage.js';
 import { findStage, nextStage, requireStage, stageIndex } from '../workflow/stage-lookup.js';
 import { brainstormWrapUp, holdAfterResult, startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
-import { holdFeedback } from './held-feedback.js';
+import { holdCommandStageFeedback, holdFeedback, undeliveredFeedbackNote } from './held-feedback.js';
 import { remainingConflictFix, startConflictFix } from './repair/conflict-fix.js';
 import { settleLowEffortFix, startLowEffortFix } from './repair/low-effort-fix.js';
 import { riskGateFor, type TaskRisk } from './risk-gate.js';
@@ -99,9 +99,17 @@ function closeConflict(task: TaskState, workflow: Workflow): TaskState {
 
 /** A task that needed no change ends with the reason, also when its cleanup blocked on the way and lost the note. */
 function finish(task: TaskState): TaskState {
-  const note = task.noChanges === undefined ? {} : { note: noChangesNote(task.noChanges) };
+  return { ...withoutBrainstorm(task), ...finishNote(task), status: 'done' };
+}
 
-  return { ...withoutBrainstorm(task), ...note, status: 'done' };
+/** A task that ends with text no agent read says so. */
+function finishNote(task: TaskState): { note?: string } {
+  if (task.noChanges !== undefined) {
+    return { note: noChangesNote(task.noChanges) };
+  }
+  const undelivered = joinTexts([task.heldFeedback, task.pendingFeedback]);
+
+  return undelivered === undefined ? {} : { note: undeliveredFeedbackNote(undelivered) };
 }
 
 /** Moves to the next stage, or to done; note and pendingFeedback stay for the next stage that runs. */
@@ -214,9 +222,10 @@ function clearBranchMoved(task: TaskState, workflow: Workflow): TaskState {
 }
 
 function applyPass(task: TaskState, workflow: Workflow, result: PassResult): TaskState {
-  const cleared = clearBranchMoved(closeConflict(clearPassedFailure(task), workflow), workflow);
-  const passed = { ...cleared, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
   const stage = requireStage(workflow, task.stage);
+  const held = holdCommandStageFeedback(task, stage);
+  const cleared = clearBranchMoved(closeConflict(clearPassedFailure(held), workflow), workflow);
+  const passed = { ...cleared, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
 
   return isWaitingPass(stage, result, passGateOf(task, workflow))
     ? awaitGate(passed, result)
@@ -279,26 +288,27 @@ function loopBack(
 ): TaskState {
   const lastFailure: StageFailure = { stage: task.stage, reason: input.reason, context: input.failureContext };
   const stage = requireStage(workflow, task.stage);
+  const held = holdCommandStageFeedback(task, stage);
   const target = loopTarget(stage);
   if (target === undefined) {
-    return retryOrBlock(task, stage, lastFailure);
+    return retryOrBlock(held, stage, lastFailure);
   }
 
   const { cause, counter, cap, blockedNote } = input.budget;
   const count = (task[counter][task.stage] ?? 0) + 1;
   const spent = { [counter]: { ...task[counter], [task.stage]: count } };
   if (count > cap(target)) {
-    return { ...task, ...spent, lastFailure, status: 'blocked', note: blockedNote(count) };
+    return { ...held, ...spent, lastFailure, status: 'blocked', note: blockedNote(count) };
   }
   // A rebase conflict comes from other merges, not from this task's work, so only conflictLoops caps it.
   const countsCycle = cause !== 'conflict';
   if (countsCycle && task.cycles >= workflow.maxCycles) {
     const note = `${input.reason} (already sent back ${task.cycles} times, the maxCycles limit)`;
 
-    return { ...task, ...spent, lastFailure, status: 'blocked', note };
+    return { ...held, ...spent, lastFailure, status: 'blocked', note };
   }
 
-  const settled = settleLowEffortFix(task);
+  const settled = settleLowEffortFix(held);
   const counted = cause === 'failure' ? countStageFailure(settled, requireStage(workflow, target.onFail)) : settled;
   const { note: _note, conflictFix: _fix, ...rest } = withoutReply(counted);
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { MouseEvent } from './mouse-events.js';
 
-import { useTerminalInput } from './terminal-input.js';
+import { TerminalInputEnabledContext, useTerminalInput } from './terminal-input.js';
 
 interface Recorded {
   readonly keys: string[];
@@ -27,14 +27,16 @@ function Probe({ recorded, withMouse, isActive }: { recorded: Recorded; withMous
 
 const instances: ReturnType<typeof render>[] = [];
 
-function mount(options: { withMouse: boolean; isActive?: boolean }): {
+function mount(options: { withMouse: boolean; isActive?: boolean; enabled?: boolean }): {
   recorded: Recorded;
   stdin: { write(data: string): void };
 } {
   const recorded: Recorded = { keys: [], mouse: [] };
 
   const instance = render(
-    <Probe recorded={recorded} withMouse={options.withMouse} isActive={options.isActive ?? true} />
+    <TerminalInputEnabledContext value={options.enabled ?? true}>
+      <Probe recorded={recorded} withMouse={options.withMouse} isActive={options.isActive ?? true} />
+    </TerminalInputEnabledContext>
   );
 
   instances.push(instance);
@@ -79,6 +81,18 @@ describe('useTerminalInput', () => {
 
   it('ignores input while inactive', async () => {
     const { recorded, stdin } = mount({ withMouse: true, isActive: false });
+    await settle();
+
+    stdin.write('\u001B[<0;5;3M');
+    await settle();
+    stdin.write('a');
+    await settle();
+
+    expect(recorded).toEqual({ keys: [], mouse: [] });
+  });
+
+  it('ignores input while the enclosing context disables it', async () => {
+    const { recorded, stdin } = mount({ withMouse: true, enabled: false });
     await settle();
 
     stdin.write('\u001B[<0;5;3M');

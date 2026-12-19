@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { Clipboard } from './clipboard.js';
+import type { ControlTabAction } from './control/control-tab-keys.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { GateTalkControl } from './gate-talk/gate-talk-keys.js';
 import type { FeatureDeps, KeyActionHandler } from './key-feature.js';
@@ -543,8 +544,8 @@ function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): Key
   };
 }
 
-/** Every action the App dispatches; the text inputs handle the rest themselves. */
-export type DispatchedAction = Exclude<KeyAction, InputOnlyAction>;
+/** Every action the App dispatches; the text inputs and TuiTabs handle the rest themselves. */
+export type DispatchedAction = Exclude<KeyAction, ControlTabAction | InputOnlyAction>;
 type CoreDispatchedAction = Exclude<CoreAction, InputOnlyAction>;
 
 const INPUT_ONLY: Readonly<Record<InputOnlyAction, true>> = {
@@ -554,8 +555,13 @@ const INPUT_ONLY: Readonly<Record<InputOnlyAction, true>> = {
   'form-submit-text': true,
 };
 
+const CONTROL_TAB: Readonly<Record<ControlTabAction, true>> = {
+  'switch-tab': true,
+  'control-restart': true,
+};
+
 export function isDispatchedAction(action: KeyAction): action is DispatchedAction {
-  return !Object.hasOwn(INPUT_ONLY, action);
+  return !Object.hasOwn(INPUT_ONLY, action) && !Object.hasOwn(CONTROL_TAB, action);
 }
 
 /**
@@ -646,6 +652,7 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
 assertDistinctActions([
   CORE_CHANGES_TASKS,
   INPUT_ONLY,
+  CONTROL_TAB,
   ...Object.values(KEY_FEATURES).map(feature => feature.changesTasks),
 ]);
 

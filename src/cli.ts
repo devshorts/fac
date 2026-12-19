@@ -25,8 +25,10 @@ import { UserConfigPaths } from './paths/user-config-paths.js';
 import { runAttachedShell } from './process/attached-shell.js';
 import { ClosableOutput } from './process/closable-output.js';
 import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
+import { NodePtyLauncher } from './process/node-pty-launcher.js';
 import { probePid } from './tasks/pid-lock-file.js';
 import { LinearTicketSource } from './tickets/linear-ticket-source.js';
+import { controlCommand } from './tui/control/control-session.js';
 import { launchTui } from './tui/launch-tui.js';
 import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
@@ -132,6 +134,10 @@ function createContext(cwd: string): CliContext {
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
         userConfig,
         home,
+        control: {
+          launcher: new NodePtyLauncher(),
+          command: controlCommand(opened.config.workflow.tui.control, opened.paths.repoRoot, childEnvironment),
+        },
       }),
     runInteractive,
     // LANGUAGE keeps git's messages in English for classifyGitFailure; LC_ALL would also change what hooks see.

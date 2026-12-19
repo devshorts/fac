@@ -55,3 +55,8 @@ export function mouseEventsIn(chunk: string): MouseEvent[] {
 export function parseMouseInput(input: string): readonly MouseEvent[] | undefined {
   return ONLY_REPORTS.test(input) ? mouseEventsIn(input) : undefined;
 }
+
+/** The chunk with every complete SGR mouse report removed, for input passed on to a child terminal. */
+export function withoutMouseReports(chunk: string): string {
+  return chunk.replaceAll(new RegExp(REPORT, 'g'), '');
+}

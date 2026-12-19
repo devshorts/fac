@@ -508,6 +508,8 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'decisions', expected: 'up/down scroll  left/right task  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
     { scope: 'new-task-text', expected: 'enter create  ctrl+b brainstorm first  esc cancel' },
+    { scope: 'control', expected: 'ctrl+\\ tasks' },
+    { scope: 'control-ended', expected: 'ctrl+\\ tasks  enter restart' },
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {
     expect(
       DEFAULT_KEY_BINDINGS.footer(scope)

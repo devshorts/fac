@@ -10,7 +10,7 @@ import { NodePtyLauncher } from '../../process/node-pty-launcher.js';
 import { probePid } from '../../tasks/pid-lock-file.js';
 import { FakeControlCli } from '../../testing/fake-control-cli.js';
 import { ScriptedPtyLauncher } from '../../testing/scripted-pty-launcher.js';
-import { type ControlCommand, ControlSession } from './control-session.js';
+import { type ControlCommand, controlCommand, ControlSession } from './control-session.js';
 
 const SIZE: PtySize = { columns: 80, rows: 24 };
 
@@ -221,5 +221,15 @@ describe('ControlSession', () => {
     await harness.waitFor(() => !harness.session.screen().cursor.visible, 'the cursor to hide');
 
     expect(harness.session.screen().cursor.visible).toBe(false);
+  });
+});
+
+describe('controlCommand', () => {
+  it('runs the configured program with its arguments in the repo root', () => {
+    const env = { PATH: '/usr/bin' };
+
+    const command = controlCommand({ command: 'claude', args: ['/factory'] }, '/repo', env);
+
+    expect(command).toEqual({ command: 'claude', args: ['/factory'], cwd: '/repo', env });
   });
 });

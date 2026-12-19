@@ -511,8 +511,9 @@ tabs:
   `gate-talk` (the message input under the gate questions), `tabs`,
   `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the document you opened from it), `timing` (the Timing tab's list of tool calls), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
-  task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, and `new-task-text`
-  (the text input of the new-task form). A key changes only in the context you name,
+  task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, `new-task-text`
+  (the text input of the new-task form), and `control` and `control-ended` (the control tab while its session runs,
+  and after it ended). A key changes only in the context you name,
   so moving `approve` everywhere takes an entry in each context that has it. If you remap `confirm`, remap
   `gate-confirm` too, and if you remap `gate`, remap `gate-tab` too.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
@@ -774,6 +775,27 @@ for everyone who uses the repo.
 tui:
   palette: terminal
 ```
+
+### Control tab
+
+The bottom row of the TUI holds two tabs: `tasks`, the dashboard, and `control`, a Claude session in the repo root
+that runs the `/factory` skill. fac starts the session with the TUI and stops it, with every process it started,
+when the TUI quits. ctrl+\ switches between the tabs from anywhere in the dashboard. The dashboard keeps its
+selection and drafts while the control tab shows.
+
+On the control tab every key goes to the session, ctrl+c and esc included, except ctrl+\ and mouse reports. When
+the session exits, the tab bar shows `session ended (exit N)` or `could not start: <reason>`, and enter starts it
+again. `tui.control` in `.factory/factory.yaml` sets the program and its arguments:
+
+```yaml
+tui:
+  control:
+    command: claude
+    args: ['/factory']
+```
+
+`switch-tab` in the `control` and `control-ended` contexts of `keybindings.yml` changes the switch key. A ctrl
+chord such as `ctrl+g` stays with fac; any other key also reaches the session.
 
 ### Vim keys
 

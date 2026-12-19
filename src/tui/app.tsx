@@ -195,6 +195,8 @@ export interface TuiAppProps {
   readonly timers?: TimerScheduler;
   /** How the Stage times card draws the timeline; defaults to bars. */
   readonly stageTimelineView?: StageTimelineView;
+  /** Rows below App that its parent draws; defaults to 0. */
+  readonly reservedRows?: number;
 }
 
 interface StatusLine {
@@ -329,9 +331,16 @@ export function App({
   env = systemEnv,
   timers = systemTimerScheduler,
   stageTimelineView = STAGE_BARS,
+  reservedRows = 0,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
-  const size = useWindowSize();
+  const windowSize = useWindowSize();
+
+  const size = useMemo(
+    () => ({ columns: windowSize.columns, rows: Math.max(1, windowSize.rows - reservedRows) }),
+    [windowSize.columns, windowSize.rows, reservedRows]
+  );
+
   const [status, setStatus] = useState<StatusLine>({ text: launchStatus(startedFromQueue), error: false });
 
   const notify = useCallback((text: string) => {

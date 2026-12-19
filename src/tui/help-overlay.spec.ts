@@ -242,6 +242,16 @@ describe('helpLines', () => {
     ]);
   });
 
+  it('lists the control tab keys', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const start = text.indexOf('In the control tab');
+
+    expect(text.slice(start + 1, start + 3).map(line => line.split(/ {2,}/))).toEqual([
+      ['ctrl+\\', 'Switch between the tasks and control tabs'],
+      ['enter', 'Start the control session again'],
+    ]);
+  });
+
   it('keeps the section order and b between p and s', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
 
@@ -262,6 +272,7 @@ describe('helpLines', () => {
       'Task view: Chat input',
       'In the approve prompt',
       'In the stage picker',
+      'In the control tab',
       'In the graph',
       'In the decisions log',
       'In this help',

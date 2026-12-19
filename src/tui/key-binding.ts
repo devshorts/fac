@@ -4,6 +4,7 @@ import type { KeyScope } from './key-scopes.js';
 export type HelpSectionId =
   | 'confirm'
   | 'context'
+  | 'control'
   | 'decisions'
   | 'everywhere'
   | 'files'

@@ -14,6 +14,8 @@
  * decisions: the decisions overlay, with its task filter.
  * stage-pick: the "Resume <id> from:" stage picker.
  * new-task-text: the new-task form's text input.
+ * control: the control tab while its session runs; every other key goes to the session.
+ * control-ended: the control tab after its session ended or failed to start.
  */
 export const KEY_SCOPES = [
   'dashboard',
@@ -41,6 +43,8 @@ export const KEY_SCOPES = [
   'decisions',
   'stage-pick',
   'new-task-text',
+  'control',
+  'control-ended',
 ] as const;
 export type KeyScope = (typeof KEY_SCOPES)[number];
 

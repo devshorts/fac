@@ -1,3 +1,5 @@
+import type { ReactElement } from 'react';
+
 import { render } from 'ink-testing-library';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -97,6 +99,8 @@ export interface TuiHarnessOptions {
   readonly now?: Date;
   /** Props for <App> that replace the harness defaults; undefined keeps the default. The harness owns `app`. */
   readonly appProps?: Partial<Omit<TuiAppProps, 'app'>>;
+  /** Renders around <App>, for a parent such as TuiTabs; defaults to App alone. */
+  readonly wrap?: (app: ReactElement) => ReactElement;
 }
 
 type AppProps = NonNullable<TuiHarnessOptions['appProps']>;
@@ -144,7 +148,7 @@ export class TuiHarness {
     private readonly root: string,
     private readonly client: FactoryAppApi,
     private size: TerminalSize,
-    private readonly options: Required<Pick<TuiHarnessOptions, 'appProps' | 'layout' | 'uiPreferencesFile'>>,
+    private readonly options: Required<Pick<TuiHarnessOptions, 'appProps' | 'layout' | 'uiPreferencesFile' | 'wrap'>>,
     private readonly env: RuntimeEnv
   ) {}
 
@@ -171,6 +175,7 @@ export class TuiHarness {
         uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
         appProps: withoutUndefined(options.appProps ?? {}),
         layout: options.layout ?? DEFAULT_LAYOUT,
+        wrap: options.wrap ?? (app => app),
       },
       new SettableClockEnv(options.now ?? DEFAULT_NOW)
     );
@@ -321,7 +326,7 @@ export class TuiHarness {
       throw new Error('Call start() first.');
     }
     this.appProps = { ...this.appProps, layouts: fixedLayoutSource(layout) };
-    this.rendered().rerender(<App {...this.appProps} />);
+    this.rendered().rerender(this.options.wrap(<App {...this.appProps} />));
     await settle();
   }
 
@@ -351,7 +356,7 @@ export class TuiHarness {
       app: this.client,
     };
 
-    this.instance = render(<App {...this.appProps} />);
+    this.instance = render(this.options.wrap(<App {...this.appProps} />));
 
     this.applySize();
     await settle();

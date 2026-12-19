@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { mouseEventsIn, parseMouseInput } from './mouse-events.js';
+import { mouseEventsIn, parseMouseInput, withoutMouseReports } from './mouse-events.js';
 
 describe('parseMouseInput', () => {
   it.each([
@@ -57,5 +57,15 @@ describe('mouseEventsIn', () => {
 
   it('finds nothing in plain keys', () => {
     expect(mouseEventsIn('hello\r')).toEqual([]);
+  });
+});
+
+describe('withoutMouseReports', () => {
+  it('removes every report and keeps the key bytes around them', () => {
+    expect(withoutMouseReports('a\u001B[<0;3;4Mb\u001B[<64;1;1M')).toBe('ab');
+  });
+
+  it('keeps plain keys and escape sequences unchanged', () => {
+    expect(withoutMouseReports('hi\r\u001B[A\u001B[200~x\u001B[201~')).toBe('hi\r\u001B[A\u001B[200~x\u001B[201~');
   });
 });

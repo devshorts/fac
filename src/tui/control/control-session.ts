@@ -2,6 +2,7 @@ import type { IDisposable, Terminal as XtermTerminal } from '@xterm/headless';
 
 import xterm from '@xterm/headless';
 
+import type { Workflow } from '../../config/schema.js';
 import type { PtyLauncher, PtyProcess, PtySize, PtySpawnOptions } from '../../process/pty-launcher.js';
 
 import { errorMessage } from '../../engine/errors.js';
@@ -15,6 +16,15 @@ const CURSOR_MODE = 25;
 export interface ControlCommand extends Pick<PtySpawnOptions, 'cwd' | 'env'> {
   readonly command: string;
   readonly args: readonly string[];
+}
+
+/** The control tab's command from `workflow.tui.control`, run in the repo root. */
+export function controlCommand(
+  settings: Workflow['tui']['control'],
+  repoRoot: string,
+  env: NodeJS.ProcessEnv
+): ControlCommand {
+  return { command: settings.command, args: settings.args, cwd: repoRoot, env };
 }
 
 export type ControlSessionState =

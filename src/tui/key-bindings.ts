@@ -1,4 +1,5 @@
 import { BRAINSTORM_KEYS } from './brainstorm/brainstorm-keys.js';
+import { CONTROL_TAB_KEYS, type ControlTabAction } from './control/control-tab-keys.js';
 import { GATE_BOARDS_KEYS } from './gate-boards/gate-boards-keys.js';
 import { GATE_TALK_KEYS, GATE_TALK_ROWS } from './gate-talk/gate-talk-keys.js';
 import { ANY_OTHER_KEY, type HelpSection, type HelpSectionId, type KeyBinding, sectionRows } from './key-binding.js';
@@ -112,7 +113,7 @@ type KeyFeatures = typeof KEY_FEATURES;
 /** Mapped per feature, because keyof over a union of features keeps only the actions they all have. */
 type FeatureAction = { [Name in keyof KeyFeatures]: keyof KeyFeatures[Name]['changesTasks'] }[keyof KeyFeatures];
 
-export type KeyAction = CoreAction | FeatureAction;
+export type KeyAction = CoreAction | FeatureAction | ControlTabAction;
 
 /** Actions a text input (Chat, the message input at a gate, the Files message input, the prompt of the dashboard and the gate tab, the form's LineInput) handles itself instead of keyActionHandlers. */
 export type InputOnlyAction = 'form-submit-text' | 'send-file-chat' | 'send-message' | 'send-prompt';
@@ -168,6 +169,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   { id: 'input', heading: 'Task view: Chat input' },
   { id: 'confirm', heading: 'In the approve prompt' },
   ...KEY_FEATURES.stagePicker.helpSections,
+  ...CONTROL_TAB_KEYS.helpSections,
   { id: 'graph', heading: 'In the graph' },
   { id: 'decisions', heading: 'In the decisions log' },
   { id: 'help', heading: 'In this help' },
@@ -1203,4 +1205,5 @@ export const KEY_BINDINGS: readonly KeyBinding<KeyAction>[] = [
   ...GRAPH_ROWS,
   ...DECISIONS_ROWS,
   ...HELP_ROWS,
+  ...sectionRows(CONTROL_TAB_KEYS.bindings, 'control'),
 ];

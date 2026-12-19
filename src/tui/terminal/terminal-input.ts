@@ -1,5 +1,5 @@
 import { type Key, useInput, useStdin } from 'ink';
-import { useEffect, useEffectEvent } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent } from 'react';
 
 import { type MouseEvent, mouseEventsIn, parseMouseInput } from './mouse-events.js';
 import { StdinReadTap } from './stdin-read-tap.js';
@@ -17,10 +17,15 @@ export interface TerminalInputOptions {
   readonly mouseActive?: boolean;
 }
 
+/** False turns off every useTerminalInput below it, whatever its options say; a hidden screen stays mounted. */
+export const TerminalInputEnabledContext = createContext(true);
+
 /** The only useInput caller in src/tui. Mouse reports go to onMouse; everything else to onKey. */
 export function useTerminalInput(handlers: TerminalInputHandlers, options: TerminalInputOptions): void {
   const { stdin } = useStdin();
-  const mouseActive = (options.mouseActive ?? options.isActive) && handlers.onMouse !== undefined;
+  const enabled = useContext(TerminalInputEnabledContext);
+  const isActive = enabled && options.isActive;
+  const mouseActive = enabled && (options.mouseActive ?? options.isActive) && handlers.onMouse !== undefined;
 
   const onChunk = useEffectEvent((chunk: string) => {
     mouseEventsIn(chunk).forEach(event => handlers.onMouse?.(event));
@@ -33,7 +38,7 @@ export function useTerminalInput(handlers: TerminalInputHandlers, options: Termi
       }
       handlers.onKey(input, key);
     },
-    { isActive: options.isActive }
+    { isActive }
   );
 
   useEffect(() => {

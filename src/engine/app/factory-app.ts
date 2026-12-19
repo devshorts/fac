@@ -60,7 +60,6 @@ import { createRunners } from '../../runners/runner-registry.js';
 import { latestAgentSession } from '../../tasks/agent-session.js';
 import { hasEventsForDriver, hearsBriefMessages } from '../../tasks/brief-chat.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../../tasks/decision-log.js';
-import { isDoneLongerThan } from '../../tasks/done-task-age.js';
 import { FileTaskStore } from '../../tasks/file-task-store.js';
 import {
   describeGateProblem,
@@ -106,6 +105,7 @@ import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from '../dri
 import { buildCommandEnv } from '../driver/stage/command-env.js';
 import { hearsStageMessages } from '../driver/stage/stage-session.js';
 import { errorMessage, FactoryError } from '../errors.js';
+import { DoneTaskPruner } from '../tasks/done-task-pruner.js';
 import { openDependencyProblem, removeDependencyCommandLine } from '../tasks/queue/dependency-wait.js';
 import { TaskPartQueuer } from '../tasks/queue/task-part-queuer.js';
 import { TaskQueueService } from '../tasks/queue/task-queue-service.js';
@@ -173,6 +173,7 @@ export class FactoryApp implements FactoryAppApi {
   private readonly creator: TaskCreator;
   private readonly entries: TaskEntryCache;
   private readonly noChangeCheck: NoChangeCheck;
+  private readonly pruner: DoneTaskPruner;
   private readonly renamer: TaskRenamer;
   private readonly splitter: TaskSplitter;
   private readonly taskQueue: TaskQueueService;
@@ -191,6 +192,14 @@ export class FactoryApp implements FactoryAppApi {
     });
 
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
+
+    this.pruner = new DoneTaskPruner({
+      ...deps,
+      pruneAfterDays: deps.config.workflow.pruneAfterDays,
+      queue: this.taskQueue,
+      requireDeletable: id => this.requireDeletable(id),
+    });
+
     this.creator = new TaskCreator(deps);
     this.splitter = new TaskSplitter({ ...deps, queue: this.taskQueue, creator: this.creator });
 
@@ -530,24 +539,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   pruneDoneTasks(): string[] {
-    const days = this.config.workflow.pruneAfterDays;
-    if (days === undefined) {
-      return [];
-    }
-
-    const limit = { days, now: this.deps.env.now() };
-
-    const pruned = this.deps.store
-      .list()
-      .filter(task => isDoneLongerThan(task, limit))
-      .map(task => task.id)
-      .filter(id => this.tryRemoveFolder(id));
-
-    if (pruned.length > 0) {
-      this.taskQueue.dropDependencies(pruned, 'open');
-    }
-
-    return pruned;
+    return this.pruner.prune();
   }
 
   async publishBoards(taskId: string): Promise<BoardPublishOutcome> {
@@ -897,22 +889,11 @@ export class FactoryApp implements FactoryAppApi {
 
   /** Prunes after a drive, which a failed prune must not fail. */
   private pruneAfterRest(taskId: string): void {
-    const outcome = this.pruneOutcome();
+    const outcome = this.pruner.outcome();
 
     // A drive that changes nothing leaves an old done task old, so the prune can remove the driven task and its log.
     if (outcome !== undefined && fs.existsSync(this.paths.taskDir(taskId))) {
       new DriverLog(this.deps).write(taskId, outcome);
-    }
-  }
-
-  /** Prunes and returns the line that says what went or why it failed; undefined when no task went. */
-  private pruneOutcome(): string | undefined {
-    try {
-      const pruned = this.pruneDoneTasks();
-
-      return pruned.length === 0 ? undefined : `pruned ${pruned.join(', ')}`;
-    } catch (error) {
-      return `could not prune done tasks: ${errorMessage(error)}`;
     }
   }
 
@@ -1168,18 +1149,6 @@ export class FactoryApp implements FactoryAppApi {
       this.startQueued();
     } catch (error) {
       new DriverLog(this.deps).write(taskId, `could not start queued tasks: ${errorMessage(error)}`);
-    }
-  }
-
-  /** Removes the folder of a task that deleteTask would accept; false when it would refuse or the removal fails. */
-  private tryRemoveFolder(taskId: string): boolean {
-    try {
-      this.requireDeletable(taskId);
-      fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
-
-      return true;
-    } catch {
-      return false;
     }
   }
 

@@ -47,6 +47,15 @@ export interface JudgedRunInput {
   note?: string;
 }
 
+interface LateDelivery {
+  record: TaskRecord;
+  channel: StageRunChannel;
+  stage: string;
+  persona: Persona;
+  round: number | undefined;
+  sessionId: string;
+}
+
 /** Runs one persona of a stage from prompt to verdict. The gate and the other personas are left to StageExecutor. */
 export class JudgedPersonaRuns {
   constructor(private readonly deps: JudgedPersonaRunDeps) {}
@@ -63,51 +72,49 @@ export class JudgedPersonaRuns {
     const persona = this.deps.personaRuns.forStage(input.entry);
     const feedback = run.feedback ?? record.state.pendingFeedback;
 
-    // A reply asks for a change, even one with the same words as the last.
-    const repeated = run.revising
-      ? undefined
-      : repeatedDelivery(record.state.runs, { stage: stage.name, persona: persona.name, feedback });
-
-    const read = (name: string) => this.deps.store.readTaskFile(record.taskId, name);
-    const kept = repeated === undefined ? [] : keptOutputs(repeated, read);
-    const files = TaskFileSnapshot.take(this.deps.store, record.taskId, { names: personaOutputs(persona), kept });
-
+    const { files, repeated } = this.snapshot(record, { stage: stage.name, persona, feedback, revising: run.revising });
     const newFeedback = feedback !== undefined && repeated === undefined;
-    const { runId, outcome, limit } = await this.start({ ...input, persona, feedback, newFeedback }, run);
-    const cutShort = outcome.stopped || outcome.exitCode !== 0 || outcome.budgetReached === true;
-    if (limit !== undefined && cutShort) {
-      return limitResult(limit, place);
-    }
-    if (outcome.stopped) {
-      return { result: { kind: 'stopped' }, written: undefined };
-    }
-    if (outcome.exitCode !== 0) {
-      const reason = `${persona.name} exited with code ${outcome.exitCode}`;
-
-      return { result: { kind: 'error', reason }, written: undefined };
+    const finished = await this.start({ ...input, persona, feedback, newFeedback }, run);
+    const settled = this.settle(finished, { persona, place });
+    if (settled !== undefined) {
+      return settled;
     }
 
-    const { turnTexts, sessionId } = outcome;
-    const headRef = this.currentHead(record.state);
-    if (headRef !== undefined) {
-      record.updateRun(runId, { headRef });
-    }
-    const result = this.finish({ record, stage: stage.name, persona, runId, files, turnTexts });
-    if (result.kind === 'pass') {
-      record.updateRun(runId, { delivery: deliveryOf(persona.writes, { feedback, read }) });
-    }
+    const { runId, outcome } = finished;
+    const result = this.conclude({ record, stage: stage.name, persona, runId, files, feedback }, outcome.turnTexts);
+    const late = { record, channel, stage: stage.name, persona, round, sessionId: outcome.sessionId };
+    const limit = finished.limit ?? (await this.lateLimit(late));
     if (limit !== undefined) {
       return limitResult(limit, place);
     }
 
-    if (sessionId !== undefined) {
-      const late = await this.deliverLateMessages({ record, channel, stage: stage.name, persona, round, sessionId });
-      if (late !== undefined) {
-        return limitResult(late, place);
-      }
+    return { result, written: this.fileSections(record.taskId, files.written()) };
+  }
+
+  /** Records the run's head and verdict and judges its turns; a pass records what it delivered. */
+  private conclude(
+    input: {
+      record: TaskRecord;
+      stage: string;
+      persona: Persona;
+      runId: string;
+      files: TaskFileSnapshot;
+      feedback: string | undefined;
+    },
+    turnTexts: readonly string[]
+  ): PersonaOutcome {
+    const { record, persona, runId, feedback } = input;
+    const headRef = this.currentHead(record.state);
+    if (headRef !== undefined) {
+      record.updateRun(runId, { headRef });
+    }
+    const result = this.finish({ ...input, turnTexts });
+    if (result.kind === 'pass') {
+      const read = (name: string) => this.deps.store.readTaskFile(record.taskId, name);
+      record.updateRun(runId, { delivery: deliveryOf(persona.writes, { feedback, read }) });
     }
 
-    return { result, written: this.fileSections(record.taskId, files.written()) };
+    return result;
   }
 
   /** Current worktree HEAD sha on a change task; undefined if unavailable. */
@@ -129,14 +136,7 @@ export class JudgedPersonaRuns {
    * They go back too when their run reaches a limit, which is returned: the stage runs again in a new session, which
    * never saw them. Once the task limit is reached, none is taken.
    */
-  private async deliverLateMessages(input: {
-    record: TaskRecord;
-    channel: StageRunChannel;
-    stage: string;
-    persona: Persona;
-    round: number | undefined;
-    sessionId: string;
-  }): Promise<LimitHit | undefined> {
+  private async deliverLateMessages(input: LateDelivery): Promise<LimitHit | undefined> {
     const { record, channel } = input;
 
     for (;;) {
@@ -260,6 +260,15 @@ export class JudgedPersonaRuns {
     return { kind: 'pass', needsHuman: input.needsHuman };
   }
 
+  /** The limit a late message's run reached; none when the session is unknown. */
+  private async lateLimit(
+    input: Omit<LateDelivery, 'sessionId'> & { sessionId: string | undefined }
+  ): Promise<LimitHit | undefined> {
+    const { sessionId } = input;
+
+    return sessionId === undefined ? undefined : this.deliverLateMessages({ ...input, sessionId });
+  }
+
   /**
    * The worktree HEAD sha of this stage and persona's previous completed run, when that commit is still a strict
    * ancestor of current HEAD (so `git diff <FAC_PREV_HEAD>..HEAD` is a clean incremental diff).
@@ -312,6 +321,49 @@ export class JudgedPersonaRuns {
       feedback,
       scopes: touched.scopes,
     });
+  }
+
+  /**
+   * The result of a run that ended without finishing its work: stopped, failed or cut short by a limit. Undefined when
+   * the run finished, so its turns are judged.
+   */
+  private settle(
+    { outcome, limit }: FinishedPersonaRun,
+    { persona, place }: { persona: Persona; place: { taskId: string; stage: string } }
+  ): PersonaResult | undefined {
+    const cutShort = outcome.stopped || outcome.exitCode !== 0 || outcome.budgetReached === true;
+    if (limit !== undefined && cutShort) {
+      return limitResult(limit, place);
+    }
+    if (outcome.stopped) {
+      return { result: { kind: 'stopped' }, written: undefined };
+    }
+    if (outcome.exitCode !== 0) {
+      const reason = `${persona.name} exited with code ${outcome.exitCode}`;
+
+      return { result: { kind: 'error', reason }, written: undefined };
+    }
+
+    return undefined;
+  }
+
+  /** The task files before the run; a repeated delivery keeps the outputs it already wrote. */
+  private snapshot(
+    record: TaskRecord,
+    input: { stage: string; persona: Persona; feedback: string | undefined; revising: boolean }
+  ): { files: TaskFileSnapshot; repeated: ReturnType<typeof repeatedDelivery> } {
+    const { stage, persona, feedback } = input;
+
+    // A reply asks for a change, even one with the same words as the last.
+    const repeated = input.revising
+      ? undefined
+      : repeatedDelivery(record.state.runs, { stage, persona: persona.name, feedback });
+
+    const read = (name: string) => this.deps.store.readTaskFile(record.taskId, name);
+    const kept = repeated === undefined ? [] : keptOutputs(repeated, read);
+    const files = TaskFileSnapshot.take(this.deps.store, record.taskId, { names: personaOutputs(persona), kept });
+
+    return { files, repeated };
   }
 
   /**

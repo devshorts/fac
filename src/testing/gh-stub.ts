@@ -39,6 +39,7 @@ export interface GhStubOptions {
    * of the branch on origin. Otherwise it only records the call.
    */
   squashMerges?: boolean;
+  stackMergeResult?: 'merged' | 'failed' | 'enqueued';
 }
 
 /** While this file sits next to the stub, `pr merge` exits 1. */
@@ -86,7 +87,7 @@ function prViewScript(options: GhStubOptions): string {
 ${prNumberCases(options)}
   esac
   case " $* " in *" body "*) printf '%s\\n' ${shellQuoteWords([prBody])}; exit 0 ;; *" baseRefName "*) echo "${prBase}"; exit 0 ;; esac
-  case " $* " in *headRefOid*) echo "${prState} ${prBase} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/$number" ;; *) echo "$number ${prState}" ;; esac`;
+  case " $* " in *number,baseRefName*) echo "$number ${prBase}" ;; *headRefOid*) echo "${prState} ${prBase} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/$number" ;; *) echo "$number ${prState}" ;; esac`;
 }
 
 /** Shell cases that set `number` for the branch in $3, or report that it has no pull request. */
@@ -186,6 +187,8 @@ case "$1 $2" in
     fi
     ${prChecks} ;;
   "pr create") rm -f "$dir/${NOT_CREATED_FILE}"; echo "https://example.invalid/pr/1" ;;
+  "api -X") echo "pending request-id" ;;
+  "api "*/merge-async/request-id) echo "${options.stackMergeResult ?? 'failed'} result" ;;
   "pr merge")
     [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1
     races="$(cat "$dir/${MERGE_RACES_FILE}" 2>/dev/null || echo 0)"
@@ -202,6 +205,7 @@ case "$1 $2" in
         fi
         ;;
     esac
+    ${options.stackMergeResult === undefined ? '' : 'echo "GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API." >&2; exit 1'}
     ${options.squashMerges === true ? SQUASH_MERGE : ''}
     ;;
   "pr close") ${prClose} ;;

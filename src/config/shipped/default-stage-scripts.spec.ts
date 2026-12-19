@@ -1082,6 +1082,43 @@ describe('shipped merge stage when the base branch moves', () => {
 describe('shipped merge stage with autoMerge', () => {
   const AUTO = { autoMerge: 'true' };
 
+  it.each(['merged', 'failed'] as const)('waits for a stacked merge to finish as %s', async stackMergeResult => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, stackMergeResult });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', AUTO);
+
+    expect(stage.gh.calls()).toContainEqual(
+      expect.stringContaining(`/pulls/7/merge-async -f sha=${stage.head()} -f merge_method=squash`)
+    );
+
+    expect(stage.gh.calls()).toContainEqual(expect.stringContaining('/merge-async/request-id'));
+    expect(result.exitCode === 0).toBe(stackMergeResult === 'merged');
+  });
+
+  it('blocks when GitHub queues a stacked merge without confirming it', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, stackMergeResult: 'enqueued' });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', AUTO);
+
+    expect(parseBlockedReason(result.tail)).toContain('enqueued');
+  });
+
+  it('stops before submitting a stacked merge when a required check fails', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, stackMergeResult: 'merged' });
+    stage.gh.requiredChecks({ output: 'lint\tfail\t3m\t', exitCode: 1 });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', AUTO);
+
+    expect(result.exitCode).toBe(1);
+    expect(stage.gh.calls()).not.toContainEqual(expect.stringContaining('/merge-async'));
+  });
+
   it('queues the merge with --auto and waits until GitHub has merged it', async () => {
     commitCleanChanges();
     stage.gh.update({ prNumber: 7 });

@@ -855,6 +855,10 @@ Linking needs the `gh stack` extension (`gh extension install github/gh-stack`) 
 Without them the pull requests still target the branch below, and the log of the pr stage says that the stack was not
 linked.
 
+When GitHub requires an asynchronous merge for a stacked pull request, fac checks that the pull request targets
+the configured base branch and requests a squash merge of the checked commit. It waits for GitHub to confirm
+the merge before queuing follow-up tasks. If the request times out, check the pull request before resuming.
+
 When fac moves a branch after its CI stage has passed, the merge stage waits for the checks of the new head. If none
 appear within 5 minutes, the task blocks: close and reopen the pull request to start them and run `fac resume <id>`, or
 run `fac resume <id> --from ci` to go on without them. With `vars.autoMerge`, GitHub waits for the required checks

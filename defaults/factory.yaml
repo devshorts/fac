@@ -457,16 +457,64 @@ stages:
         if [ "$FAC_VAR_AUTO_MERGE" = true ]; then auto_flag=--auto; fi
         # A stage that fails must not leave GitHub free to merge the pull request behind fac's back.
         armed=''
-        # GitHub refuses to queue a pull request that can merge at once, so merge that one directly.
+        merge_stack() {
+          if [ -n "$auto_flag" ]; then
+            wait_for_direct_checks
+            git fetch origin "$FAC_BASE_BRANCH" >&2 || return 1
+            if [ "$(git rev-parse "$base")" != "$checked" ]; then
+              merge_output="Base branch was modified while waiting for checks"
+              return 1
+            fi
+          fi
+          queued=''
+          target="$(gh pr view "$FAC_BRANCH" --json number,baseRefName --jq '(.number | tostring) + " " + .baseRefName')" || return 1
+          if [ "${target#* }" != "$FAC_BASE_BRANCH" ]; then
+            merge_output="BLOCKED: $FAC_BRANCH no longer targets $FAC_BASE_BRANCH"
+            return 1
+          fi
+          endpoint="repos/{owner}/{repo}/pulls/${target%% *}/merge-async"
+          result_filter='.status + " " + (.details.uuid // .details.message // "")'
+          kill -0 "$PPID" 2>/dev/null || { echo "the driver is gone; not merging" >&2; exit 1; }
+          if ! merge_output="$(gh api -X PUT "$endpoint" -f sha="$head" -f merge_method=squash -f merge_action=direct_merge --jq "$result_filter")"; then
+            merge_output="BLOCKED: GitHub did not confirm the merge request for $FAC_BRANCH; check the pull request before resuming"
+            return 1
+          fi
+          request="${merge_output#* }"
+          polls=0
+          while :; do
+            case "$merge_output" in
+              "merged "*) return 0 ;;
+              "pending "?*) ;;
+              "failed "*) return 1 ;;
+              *)
+                merge_output="BLOCKED: check the merge of $FAC_BRANCH before resuming ($merge_output)"
+                return 1
+                ;;
+            esac
+            if [ "$polls" -ge 240 ]; then
+              merge_output="BLOCKED: GitHub still has a pending merge for $FAC_BRANCH ($merge_output)"
+              return 1
+            fi
+            polls=$((polls + 1))
+            sleep 15
+            if ! merge_output="$(gh api "$endpoint/$request" --jq "$result_filter")"; then
+              merge_output="pending $request"
+            fi
+          done
+        }
         merge_pull_request() {
           queued="$auto_flag"
           if merge_output="$(gh pr merge "$FAC_BRANCH" --squash --match-head-commit "$head" $auto_flag 2>&1)"; then return 0; fi
           case "$merge_output" in
-            *"is in clean status"*) ;;
+            *"is in clean status"*)
+              queued=''
+              if merge_output="$(gh pr merge "$FAC_BRANCH" --squash --match-head-commit "$head" 2>&1)"; then return 0; fi
+              ;;
+          esac
+          case "$merge_output" in
+            *"part of a stack and must be merged using the asynchronous merge REST API"*) merge_stack ;;
             *) return 1 ;;
           esac
-          queued=''
-          merge_output="$(gh pr merge "$FAC_BRANCH" --squash --match-head-commit "$head" 2>&1)"
         }
         trap 'if [ -n "$armed" ]; then gh pr merge "$FAC_BRANCH" --disable-auto >/dev/null 2>&1 || true; fi; remove_trial; rm -rf "$scratch"' EXIT
         trap 'exit 1' HUP INT TERM
@@ -536,7 +584,7 @@ stages:
           done
         fi
         # fac may have pushed a moved branch after the ci stage, so wait for its checks; with --auto GitHub waits.
-        if [ -z "$auto_flag" ]; then
+        wait_for_direct_checks() {
           moved="$recheck"
           # GitHub lists the checks of a new head only after some seconds.
           [ -z "$moved" ] || sleep 15
@@ -559,7 +607,8 @@ stages:
             echo "a check of $FAC_BRANCH failed; fix what it reports" >&2
             exit 1
           fi
-        fi
+        }
+        if [ -z "$auto_flag" ]; then wait_for_direct_checks; fi
         checked=""
         attempt=1
         while :; do

@@ -20,6 +20,7 @@ export interface BrainstormFixtureOptions {
   /** Fields of the cook stage; defaults to the brainstorm stop. */
   cook?: Partial<PersonaStageInput>;
   maxParallel?: number;
+  limits?: WorkflowInput['limits'];
 }
 
 /** prep -> cook (the brainstorm stop) -> plate, each a persona that writes `<stage>.md`. */
@@ -30,6 +31,7 @@ export class BrainstormFixture {
     this.h = DriverHarness.create({
       workflow: {
         maxParallel: options.maxParallel,
+        limits: options.limits,
         stages: [cooked('prep'), cooked('cook', options.cook ?? { brainstormStop: true }), cooked('plate')],
       },
       personas: Object.entries(COOKS).map(([stage, name]) => ({

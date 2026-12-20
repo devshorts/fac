@@ -78,6 +78,16 @@ type ChatOutcome =
   | { kind: 'failed'; persona: string; reason: string }
   | { kind: 'notResumed'; failure: ResumeFailure };
 
+type FailedChat = Extract<ChatOutcome, { kind: 'failed' }>;
+
+/** The chats that failed, and the reason of each distinct resume failure. */
+function chatFailures(outcomes: readonly ChatOutcome[]): { failed: FailedChat[]; reasons: string[] } {
+  const failed = outcomes.flatMap(outcome => (outcome.kind === 'failed' ? [outcome] : []));
+  const failures = new Set(outcomes.flatMap(outcome => (outcome.kind === 'notResumed' ? [outcome.failure] : [])));
+
+  return { failed, reasons: [...failures].map(failure => RESUME_FAILURE_REASONS[failure]) };
+}
+
 export const INTERRUPTED_NOTE = 'driver interrupted';
 export const INTERRUPTED_EXIT_CODE = 130;
 
@@ -243,34 +253,28 @@ export class TaskDriver {
       this.chatWith(record, session, { text, channel })
     );
 
-    const failed = outcomes.flatMap(outcome => (outcome.kind === 'failed' ? [outcome] : []));
+    const { failed, reasons } = chatFailures(outcomes);
 
     for (const { persona, reason } of failed) {
       record.update(task => ({ ...task, note: withNote(task.note, `chat failed for ${persona}: ${reason}`) }));
     }
-    const failures = new Set(outcomes.flatMap(outcome => (outcome.kind === 'notResumed' ? [outcome.failure] : [])));
-
-    const heldFailures = [
-      ...failed.map(({ persona, reason }) => `${persona}: ${reason}`),
-      ...[...failures].map(failure => RESUME_FAILURE_REASONS[failure]),
-    ];
+    const heldFailures = [...failed.map(({ persona, reason }) => `${persona}: ${reason}`), ...reasons];
 
     if (heldFailures.length > 0) {
       this.recordHeldFailure(record, heldFailures.join('; '));
     }
     const leftovers = source.leftoversWithControl();
-    if (failures.size === 0 && source.haltRequested === undefined) {
+    if (reasons.length === 0 && source.haltRequested === undefined) {
       input.deferred.push(...leftovers);
 
       return;
     }
-    const deliveryFailure = [...failures].map(failure => RESUME_FAILURE_REASONS[failure]).join('; ');
 
     this.holdMessages(record, {
       stage,
       leftovers,
       deferred: input.deferred,
-      ...(failures.size > 0 ? { firstMessage: text, deliveryFailure } : {}),
+      ...(reasons.length > 0 ? { firstMessage: text, deliveryFailure: reasons.join('; ') } : {}),
     });
   }
 

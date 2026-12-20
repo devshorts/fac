@@ -118,6 +118,50 @@ describe('talking with the agent of a held task', () => {
     expect(talked.brainstorm?.held).not.toHaveProperty('deliveryFailure');
   });
 
+  it('keeps the spent task cost limit on the hold', async () => {
+    const f = new BrainstormFixture({ limits: { task: { maxCostUsd: 1 } } });
+    const held = await f.heldAtCook();
+    const reason = 'reached the task limit maxCostUsd: $1.00 (used $2.00)';
+
+    f.h.store.save({ ...held, runs: held.runs.map(run => ({ ...run, costUsd: 1 })) });
+    f.h.app.say(held.id, 'Leeks?');
+    const failed = await f.h.drive(held.id);
+
+    expect(failed).toMatchObject({ status: 'brainstorming', brainstorm: { held: { deliveryFailure: reason } } });
+    expect(brainstormNote(failed)).toContain(reason);
+    expect(failed.runs).toHaveLength(2);
+  });
+
+  it('keeps a chat that throws on the hold, named by its persona', async () => {
+    const f = new BrainstormFixture();
+    const held = await f.heldAtCook();
+    const reason = 'chef: the agent crashed';
+
+    const crash = (): void => {
+      throw new Error('the agent crashed');
+    };
+
+    f.h.runner.enqueue({ turns: [{ text: '', during: crash }] });
+    f.h.app.say(held.id, 'Leeks?');
+    const failed = await f.h.drive(held.id);
+
+    expect(failed).toMatchObject({ status: 'brainstorming', brainstorm: { held: { deliveryFailure: reason } } });
+    expect(brainstormNote(failed)).toContain(reason);
+  });
+
+  it('keeps a chat that reaches a limit on the hold, named by its persona', async () => {
+    const f = new BrainstormFixture({ cook: { brainstormStop: true, limits: { maxCostUsd: 1 } } });
+    const held = await f.heldAtCook();
+    const reason = 'chef: reached the run limit maxCostUsd: $1.00 (cost of the last run unknown)';
+
+    f.h.runner.enqueue({ turns: [{ text: 'Leeks work.' }], budgetReached: true });
+    f.h.app.say(held.id, 'Leeks?');
+    const failed = await f.h.drive(held.id);
+
+    expect(failed).toMatchObject({ status: 'brainstorming', brainstorm: { held: { deliveryFailure: reason } } });
+    expect(brainstormNote(failed)).toContain(reason);
+  });
+
   it('passes a message with no session on as feedback', async () => {
     const f = new BrainstormFixture();
     const task = f.h.newTask();

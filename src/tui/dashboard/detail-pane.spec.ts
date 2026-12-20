@@ -112,6 +112,10 @@ describe('buildDetailPane', () => {
     expect(shown.slice(-3)).toEqual(['> a', '  b', '  c ']);
   });
 
+  it('gives the gate questions the rows of questionRows', () => {
+    expect(buildDetailPane(buildOf(GATE, { questionRows: 4 })).extent.rows).toBe(4);
+  });
+
   it('has no options without a gate', () => {
     const { blocks, extent } = buildDetailPane(buildOf(undefined));
 
@@ -130,6 +134,10 @@ describe('buildGatePane', () => {
     expect(texts.at(-1)).toContain('reply to the gate and move the task on');
     expect(extent.promptIndex).toBe(lines.length - 1);
     expect(texts.some(text => text.startsWith('changes'))).toBe(false);
+  });
+
+  it('gives the gate questions the rows of the layout without questionRows', () => {
+    expect(buildGatePane(gatePaneBuild(GATE)).extent.rows).toBe(gatePaneBuild(GATE).layout.detailRows);
   });
 
   it('keeps the scroll of the same gate on the dashboard', () => {

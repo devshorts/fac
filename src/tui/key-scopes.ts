@@ -1,8 +1,8 @@
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
  * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. gate: the gate's questions there.
- * prompt-lost: the list after a reload took the task of the prompt off it, or took the task's messages, until a key
- * releases the list keys.
+ * prompt-lost: the list after a reload took the task of the prompt off it, took the task's messages, or took the gate
+ * from the gate's message input, until a key releases the list keys.
  * gate-tab: the gate's questions in the task view. gate-tab-prompt: the prompt under them.
  * gate-input: your own answer to one. gate-confirm: the "Send <n> of <m> answers for <id>?" prompt.
  * gate-talk: the message input under the gate's questions in the detail pane.

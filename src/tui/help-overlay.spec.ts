@@ -305,7 +305,9 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const keyLine = text.indexOf('esc/enter/up/down/left/right');
 
-    expect(text[keyLine + 1]).toBe(`${descriptionIndent(text)}After the task left the list: use the list keys again`);
+    expect(text[keyLine + 1]).toBe(
+      `${descriptionIndent(text)}After a reload took the keys from a task: use the list keys again`
+    );
   });
 
   it('prints keys too long for the column on their own line', () => {

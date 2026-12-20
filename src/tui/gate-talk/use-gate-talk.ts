@@ -16,51 +16,76 @@ export interface GateTalk {
   readonly active: boolean;
   /** First visible line of the conversation; starts at FOLLOW, which stays at the end. */
   readonly scroll: number;
+  /** The task whose gate a reload took from the input while it had the keys; typed keys drop until leave or focus. */
+  readonly lost: string | undefined;
   focus(taskId: string): void;
-  /** Keeps the scroll. */
+  /** Keeps the scroll; also ends `lost`. */
   leave(): void;
   scrollTo(scroll: number): void;
 }
 
+interface GateTalkOptions {
+  /** This render shows a reload. */
+  readonly reloaded: boolean;
+}
+
 type TalkFocus = Pick<GateTalk, 'active' | 'scroll'>;
 
-interface HeldTalk extends TalkFocus {
+type HeldTalk = ({ readonly kind: 'held'; readonly taskId: string } & TalkFocus) | LostTalk;
+
+interface LostTalk {
+  readonly kind: 'lost';
   readonly taskId: string;
 }
 
 const UNTOUCHED: TalkFocus = { active: false, scroll: FOLLOW };
 
+/** What a lapse of the gate leaves: lost when a reload took the gate from the input with the keys. */
+function afterLapse(held: TalkFocus & { readonly taskId: string }, reloaded: boolean): LostTalk | undefined {
+  return held.active && reloaded ? { kind: 'lost', taskId: held.taskId } : undefined;
+}
+
 /**
  * Who has the message input under the gate questions. `gate` is set while the selected task waits at a gate and its
- * detail pane shows; another task, or undefined, ends the focus and the scroll.
+ * detail pane shows; another task, or undefined, ends the focus and the scroll. When that happens in a render that shows
+ * a reload while the input has the keys, the talk is `lost` until leave or focus.
  */
-export function useGateTalk(gate: TalkGate | undefined): GateTalk {
+export function useGateTalk(gate: TalkGate | undefined, { reloaded }: GateTalkOptions): GateTalk {
   const [stored, setStored] = useState<HeldTalk | undefined>();
 
-  const lapsed = stored !== undefined && stored.taskId !== gate?.taskId;
+  const lapsed = stored?.kind === 'held' && stored.taskId !== gate?.taskId;
+  let lost = stored?.kind === 'lost' ? stored.taskId : undefined;
 
   if (lapsed) {
-    setStored(undefined);
+    const next = afterLapse(stored, reloaded);
+    setStored(next);
+    lost = next?.taskId;
   }
 
-  const { active, scroll } = lapsed || stored === undefined ? UNTOUCHED : stored;
+  const { active, scroll } = stored?.kind === 'held' && !lapsed ? stored : UNTOUCHED;
 
   const change = (taskId: string, changes: Partial<TalkFocus>) => {
-    setStored(current => ({ ...(current?.taskId === taskId ? current : UNTOUCHED), ...changes, taskId }));
+    setStored(current => ({
+      ...(current?.kind === 'held' && current.taskId === taskId ? current : UNTOUCHED),
+      ...changes,
+      kind: 'held',
+      taskId,
+    }));
   };
 
   return {
     taskId: gate !== undefined && (gate.canTalk || active) ? gate.taskId : undefined,
     active,
     scroll,
+    lost,
     focus: taskId => {
       change(taskId, { active: true });
     },
     leave: () => {
-      setStored(current => (current === undefined ? undefined : { ...current, active: false }));
+      setStored(current => (current?.kind === 'held' ? { ...current, active: false } : undefined));
     },
     scrollTo: next => {
-      if (gate !== undefined) {
+      if (gate !== undefined && lost === undefined) {
         change(gate.taskId, { scroll: next });
       }
     },

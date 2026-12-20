@@ -27,12 +27,14 @@ export interface DetailPaneBuild extends Omit<DetailPaneRequest, 'gatePanel' | '
   readonly gateFocus: GatePanelFocus;
   readonly boardLinks: (target: GateTarget) => readonly BoardLink[];
   readonly layout: Pick<DashboardLayout, 'detailRows' | 'detailWidth'>;
+  /** Rows the gate questions get when the talk pane sits under them; layout.detailRows when undefined. */
+  readonly questionRows?: number;
   readonly stored: DetailScroll | undefined;
 }
 
 export type GatePaneBuild = Pick<
   DetailPaneBuild,
-  'attention' | 'boardLinks' | 'gateFocus' | 'gateState' | 'layout' | 'prompt' | 'stored' | 'view'
+  'attention' | 'boardLinks' | 'gateFocus' | 'gateState' | 'layout' | 'prompt' | 'questionRows' | 'stored' | 'view'
 >;
 
 /** A pane with the task's gate panel: what it draws, and the size its scroll is kept within. */
@@ -55,7 +57,8 @@ function paneOf(
   linesOf: (drawn: Pick<DetailPaneRequest, 'gatePanel' | 'height' | 'width'>) => DetailPaneLines
 ): DetailPane {
   const { attention, gateState, gateFocus, boardLinks, stored } = build;
-  const { detailWidth: width, detailRows: rows } = build.layout;
+  const width = build.layout.detailWidth;
+  const rows = build.questionRows ?? build.layout.detailRows;
   const taskId = build.view.task.id;
   const target = gateTargetOf(taskId, attention);
 

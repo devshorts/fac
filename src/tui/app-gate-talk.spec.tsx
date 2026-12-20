@@ -16,6 +16,7 @@ const SILENT_OPTIONS_FOOTER = 'enter pick  a submit  esc back to list  ? help';
 const TALK_FOOTER = 'enter send  up/down scroll  esc leave input';
 const NO_AGENT = 'T-001 has no agent to talk to; reply or approve instead.';
 const IDLE_INPUT = '> m to type a message';
+const LEFT_GATE = 'T-001 left the gate: press esc to use the list keys (its draft stays).';
 const REPLY_HINT = '> r: reply to the gate and move the task on';
 const POLL_MS = 20;
 const MESSAGE_COUNT = 30;
@@ -466,18 +467,64 @@ describe('a gate.json rewrite while talking', () => {
   });
 });
 
+/** The gate input of T-001 holds `half a thought` when a reload shows T-001 running, off its gate. */
+async function leftGate(): Promise<TuiHarness> {
+  const { h } = await openTalk(undefined, { appProps: { pollMs: POLL_MS } });
+  await h.press('m');
+  await h.type('half a thought');
+
+  h.app.replaceView(taskView('T-001', { status: 'running' }));
+  await h.waitForReload();
+
+  return h;
+}
+
 describe('leaving the message input', () => {
   it('ends with the gate', async () => {
-    const screen = await openTalk(undefined, { appProps: { pollMs: POLL_MS } });
-    const { h } = screen;
-    await h.press('m');
-    await h.type('half a thought');
+    const h = await leftGate();
 
-    h.app.replaceView(taskView('T-001', { status: 'running' }));
-    await h.waitForReload();
+    await h.press('s', 'p', 'q');
 
+    expect(h.app.stop).not.toHaveBeenCalled();
+    expect(h.app.pause).not.toHaveBeenCalled();
     expect(h.frame()).not.toContain(TALK_TEXT_START);
+    expect(h.statusRow()).toContain(LEFT_GATE);
+    expect(h.footerRow()).toContain('use the list keys');
+  });
+
+  it('keeps the notice through later reloads', async () => {
+    const h = await leftGate();
+
+    await h.waitForReload();
+    await h.press('s');
+
+    expect(h.statusRow().trim()).toBe(LEFT_GATE);
+    expect(h.app.stop).not.toHaveBeenCalled();
+  });
+
+  it('gives the list keys back on esc and keeps the draft', async () => {
+    const h = await leftGate();
+    await h.press('s', 'q');
+
+    await h.press(KEYS.esc);
     expect(h.footerRow()).toContain('enter open');
+
+    await h.press('s');
+    expect(h.app.stop.mock.calls.map(([taskId]) => taskId)).toEqual(['T-001']);
+
+    await h.press(KEYS.enter, 't');
+    expect(h.activeTab()).toBe('Chat');
+    expect(h.frame()).toContain('> half a thought');
+  });
+
+  it('gives the list keys back on a click', async () => {
+    const h = await leftGate();
+
+    await h.click(h.cellOf('T-001'));
+    expect(h.footerRow()).toContain('enter open');
+
+    await h.press('s');
+    expect(h.app.stop.mock.calls.map(([taskId]) => taskId)).toEqual(['T-001']);
   });
 
   it('returns the keys to the list on a click on the row of the task, and on that of another', async () => {

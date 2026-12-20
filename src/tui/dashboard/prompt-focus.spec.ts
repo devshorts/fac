@@ -102,7 +102,8 @@ describe('lostPromptNotice', () => {
       key: undefined,
       text: 'T-001 no longer takes messages: click a task to use the list keys (its draft stays).',
     },
+    { reason: 'left-gate', key: 'esc', text: 'T-001 left the gate: press esc to use the list keys (its draft stays).' },
   ] as const)('names the task and what releases the keys for $reason and key $key', ({ reason, key, text }) => {
-    expect(lostPromptNotice({ kind: 'lost', taskId: 'T-001', reason }, key)).toBe(text);
+    expect(lostPromptNotice({ taskId: 'T-001', reason }, key)).toBe(text);
   });
 });

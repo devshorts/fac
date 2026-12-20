@@ -13,7 +13,7 @@ class HookFixture {
   private readonly values: GateTalk[] = [];
 
   constructor(gate: TalkGate | undefined) {
-    this.instance = render(<Probe gate={gate} values={this.values} />);
+    this.instance = render(<Probe gate={gate} reloaded={false} values={this.values} />);
 
     onTestFinished(() => {
       this.instance.unmount();
@@ -25,9 +25,20 @@ class HookFixture {
     await settled();
   }
 
-  async show(gate: TalkGate | undefined): Promise<void> {
-    this.instance.rerender(<Probe gate={gate} values={this.values} />);
+  /** How many times the hook rendered so far. */
+  renders(): number {
+    return this.values.length;
+  }
+
+  /** Renders with `gate`; `reloaded` says that this render shows a reload. */
+  async show(gate: TalkGate | undefined, reloaded = false): Promise<void> {
+    this.instance.rerender(<Probe gate={gate} reloaded={reloaded} values={this.values} />);
     await settled();
+  }
+
+  /** What the hook returned after the first `count` renders. */
+  since(count: number): GateTalk[] {
+    return this.values.slice(count);
   }
 
   /** What the hook returned last. */
@@ -41,8 +52,14 @@ class HookFixture {
   }
 }
 
-function Probe({ gate, values }: { gate: TalkGate | undefined; values: GateTalk[] }) {
-  values.push(useGateTalk(gate));
+interface ProbeProps {
+  readonly gate: TalkGate | undefined;
+  readonly reloaded: boolean;
+  readonly values: GateTalk[];
+}
+
+function Probe({ gate, reloaded, values }: ProbeProps) {
+  values.push(useGateTalk(gate, { reloaded }));
 
   return <Text>probe</Text>;
 }
@@ -131,5 +148,92 @@ describe('useGateTalk', () => {
     });
 
     expect(hook.talk()).toMatchObject({ taskId: undefined, active: false });
+  });
+});
+
+describe('useGateTalk after a reload took the gate', () => {
+  /** The hook with the input's keys on the gate of T-001. */
+  async function typing(): Promise<HookFixture> {
+    const hook = new HookFixture(GATE);
+
+    await hook.act(talk => {
+      talk.focus('T-001');
+    });
+
+    return hook;
+  }
+
+  it('is lost in the render of the reload, and stays lost on later renders', async () => {
+    const hook = await typing();
+    const before = hook.renders();
+
+    await hook.show(undefined, true);
+
+    expect(hook.since(before)[0]).toMatchObject({ lost: 'T-001', active: false, taskId: undefined });
+
+    await hook.show(undefined);
+    await hook.show(undefined);
+
+    expect(hook.talk()).toMatchObject({ lost: 'T-001', active: false });
+  });
+
+  it('stays lost when the task returns to its gate', async () => {
+    const hook = await typing();
+    await hook.show(undefined, true);
+
+    await hook.show(GATE);
+
+    expect(hook.talk()).toMatchObject({ lost: 'T-001', active: false, taskId: 'T-001' });
+  });
+
+  it('stays lost through a scroll', async () => {
+    const hook = await typing();
+    await hook.show(undefined, true);
+    await hook.show(GATE);
+
+    await hook.act(talk => {
+      talk.scrollTo(3);
+    });
+
+    expect(hook.talk()).toMatchObject({ lost: 'T-001', scroll: FOLLOW });
+  });
+
+  it('is not lost when the gate lapses without a reload', async () => {
+    const hook = await typing();
+
+    await hook.show(undefined);
+
+    expect(hook.talk()).toMatchObject({ lost: undefined, active: false });
+  });
+
+  it('is not lost when the input did not have the keys', async () => {
+    const hook = new HookFixture(GATE);
+
+    await hook.show(undefined, true);
+
+    expect(hook.talk()).toMatchObject({ lost: undefined, active: false });
+  });
+
+  it('ends on leave', async () => {
+    const hook = await typing();
+    await hook.show(undefined, true);
+
+    await hook.act(talk => {
+      talk.leave();
+    });
+
+    expect(hook.talk()).toMatchObject({ lost: undefined, active: false });
+  });
+
+  it('gives way to a focus', async () => {
+    const hook = await typing();
+    await hook.show(undefined, true);
+    await hook.show(GATE);
+
+    await hook.act(talk => {
+      talk.focus('T-001');
+    });
+
+    expect(hook.talk()).toMatchObject({ lost: undefined, active: true, taskId: 'T-001' });
   });
 });

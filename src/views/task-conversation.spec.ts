@@ -5,7 +5,7 @@ import type { RunRecord } from '../tasks/task-state.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { RunChatCache } from './run-chat-cache.js';
-import { type Conversation, conversationOf, readConversation } from './task-conversation.js';
+import { type Conversation, conversationBlocks, conversationOf, readConversation } from './task-conversation.js';
 
 function spokenTexts({ blocks }: Conversation): string[] {
   return blocks.flatMap(block => (block.kind === 'message' ? [`${block.name}: ${block.text}`] : []));
@@ -61,6 +61,25 @@ describe('the conversation of a queued task', () => {
 
     expect(conversationOf(view, { events: [], runChats: [] }).blocks).toEqual(
       thinking.map(name => ({ kind: 'thinking', name }))
+    );
+  });
+});
+
+describe('conversationBlocks', () => {
+  it('folds the inbox and the run logs of a task as conversationOf does', async () => {
+    const h = GateFixture.harness();
+    onTestFinished(() => h.dispose());
+    const gated = await GateFixture.awaitingTask(h, {});
+    const chats = new RunChatCache(h.app);
+    h.app.say(gated.id, 'What does the second store cost?');
+    const view = h.app.getTask(gated.id);
+
+    const blocks = conversationBlocks(h.app, { view, chats });
+
+    expect(blocks).toEqual(conversationOf(view, readConversation(h.app, { view, chats })).blocks);
+
+    expect(blocks.some(block => block.kind === 'message' && block.text === 'What does the second store cost?')).toBe(
+      true
     );
   });
 });

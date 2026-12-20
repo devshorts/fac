@@ -5,13 +5,14 @@ import { promptRoute } from '../prompt-route.js';
 /** left-list: a reload took the task off the screen. closed: the task is still shown but takes no messages. */
 export type LostPromptReason = 'left-list' | 'closed';
 
+/** Why a reload took the keys from a task: a LostPromptReason, or left-gate for the gate's message input. */
+type LostKeysReason = LostPromptReason | 'left-gate';
+
 /** Who has the dashboard prompt. lost: a reload took the prompt from its task, and typed keys are dropped. */
 export type PromptFocus =
   | { readonly kind: 'none' }
   | { readonly kind: 'typing'; readonly taskId: string }
   | { readonly kind: 'lost'; readonly taskId: string; readonly reason: LostPromptReason };
-
-export type LostPrompt = Extract<PromptFocus, { kind: 'lost' }>;
 
 export const NO_PROMPT: PromptFocus = { kind: 'none' };
 
@@ -45,14 +46,18 @@ export function settledPromptFocus(focus: PromptFocus, now: PromptSurroundings):
   return hadKeys ? { kind: 'lost', taskId, reason: 'left-list' } : NO_PROMPT;
 }
 
-const LOST_PROMPT_LEADS: Readonly<Record<LostPromptReason, string>> = {
+const LOST_KEYS_LEADS: Readonly<Record<LostKeysReason, string>> = {
   'left-list': 'left the list',
   closed: 'no longer takes messages',
+  'left-gate': 'left the gate',
 };
 
-/** The status-row text once a reload took the prompt away; `key` releases the keys, undefined when none is bound. */
-export function lostPromptNotice(lost: LostPrompt, key: string | undefined): string {
+/** The status-row text once a reload took the keys from a task; `key` releases them, undefined when none is bound. */
+export function lostPromptNotice(
+  lost: { readonly taskId: string; readonly reason: LostKeysReason },
+  key: string | undefined
+): string {
   const release = key === undefined ? 'click a task' : `press ${key}`;
 
-  return `${lost.taskId} ${LOST_PROMPT_LEADS[lost.reason]}: ${release} to use the list keys (its draft stays).`;
+  return `${lost.taskId} ${LOST_KEYS_LEADS[lost.reason]}: ${release} to use the list keys (its draft stays).`;
 }

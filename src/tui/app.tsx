@@ -6,7 +6,6 @@ import type { LinkOpener } from '../process/link-opener.js';
 import type { AppMode, Mode, Screen, SearchTarget } from './app-mode.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
-import type { GateTalkControl } from './gate-talk/gate-talk-keys.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-scopes.js';
 import type { LayoutSource } from './layout/layout-source.js';
@@ -28,7 +27,6 @@ import { gateBoardLinks } from '../views/gate-boards.js';
 import { localBoardUrl } from '../views/local-board-url.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
-import { conversationOf, readConversation } from '../views/task-conversation.js';
 import { gateKeyFile, messageRecipients, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
@@ -67,9 +65,8 @@ import {
   typeOwnText,
 } from './gate-panel/gate-panel-state.js';
 import { useGatePanels } from './gate-panel/use-gate-panels.js';
-import { buildGateTalkPane, conversationScroll } from './gate-talk/gate-talk-layout.js';
-import { GateTalkPane } from './gate-talk/gate-talk-pane.js';
-import { useGateTalk } from './gate-talk/use-gate-talk.js';
+import { GateTalkDetail } from './gate-talk/gate-talk-detail.js';
+import { useGateTalkPane } from './gate-talk/use-gate-talk-pane.js';
 import { GraphOverlay, type GraphTab, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
@@ -149,6 +146,7 @@ import { clipSpans } from './text/word-wrap.js';
 import { type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
 import { useBriefSends } from './use-brief-sends.js';
+import { usePolledRead } from './use-polled-read.js';
 import { useSavedLayout } from './use-saved-layout.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
@@ -248,6 +246,8 @@ interface DashboardFocus {
   readonly gate: GatePanelFocus;
   /** The message input under the gate questions has the keys. */
   readonly talkActive: boolean;
+  /** A reload took the gate from the message input while it had the keys. */
+  readonly talkLost: boolean;
 }
 
 const GATE_SCOPES: Readonly<Record<GatePanelFocus, DashboardScope>> = {
@@ -256,8 +256,8 @@ const GATE_SCOPES: Readonly<Record<GatePanelFocus, DashboardScope>> = {
   typing: 'gate-input',
 };
 
-function dashboardScope({ prompt, promptActive, gate, talkActive }: DashboardFocus): DashboardScope {
-  if (prompt === 'lost') {
+function dashboardScope({ prompt, promptActive, gate, talkActive, talkLost }: DashboardFocus): DashboardScope {
+  if (prompt === 'lost' || talkLost) {
     return 'prompt-lost';
   }
   if (talkActive) {
@@ -379,6 +379,8 @@ export function App({
   const chatDrafts = useTaskDrafts();
   /** Names the task of the prompt, so that typed text never goes to another task's draft. */
   const [storedPrompt, setPromptFocus] = useState<PromptFocus>(NO_PROMPT);
+  /** The task of the last gate-input loss the status row told of. */
+  const [noticedTalkLoss, setNoticedTalkLoss] = useState<string>();
   const promptDrafts = useTaskDrafts();
   const briefSends = useBriefSends(views, { chat: chatDrafts, prompt: promptDrafts });
   const [showInternals, setShowInternals] = useState(false);
@@ -430,17 +432,16 @@ export function App({
 
   const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
   const decisionsOpen = mode.kind === 'decisions';
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads the inboxes
-  const allDecisions = useMemo(() => (decisionsOpen ? app.allDecisions() : []), [app, decisionsOpen, tick]);
+  const readDecisions = useCallback(() => (decisionsOpen ? app.allDecisions() : []), [app, decisionsOpen]);
+  const allDecisions = usePolledRead(readDecisions, tick);
   const decisions = decisionsView(allDecisions, mode.kind === 'decisions' ? mode.taskId : undefined);
   const selected = selectedIn(content, selectedId);
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
   const changes = useWorktreeChanges({ app, view: current, refresh: changesRefresh, timers, onError: notifyError });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs
-  const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped dashboard server
-  const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
+  const readDetail = useCallback(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current]);
+  const detail = usePolledRead(readDetail, tick);
+  const webUrl = usePolledRead(dashboardUrl, tick);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
   const boardLinks = useCallback(
@@ -506,40 +507,49 @@ export function App({
   const dashboard = buildDashboardFrame({ layout: arranged.layout, content, selected });
   const detailShown = dashboard.layout.arrangement !== 'list-only';
 
-  const gateTalk = useGateTalk(
-    onList && detailShown && selected?.task.status === 'awaiting_gate'
-      ? { taskId: selected.task.id, canTalk: selected.canTalk }
-      : undefined
-  );
+  const reloaded = views !== knownViews;
 
-  const talkShown = gateTalk.taskId !== undefined;
-  const chatDraft = draftForMode(editMode, chatDrafts.of(viewed?.task.id ?? gateTalk.taskId));
+  const talkPane = useGateTalkPane({
+    app,
+    chats,
+    selected: onList ? selected : undefined,
+    detailShown,
+    layout: dashboard.layout,
+    tick,
+    reloaded,
+    draftOf: taskId => draftForMode(editMode, chatDrafts.of(taskId)),
+    onFocusHidden: () => {
+      notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
+    },
+    onFocus: taskId => {
+      taskList.reveal(taskId);
+      setSelectedId(taskId);
+      setPromptFocus(NO_PROMPT);
+    },
+  });
 
-  const conversation = useMemo(
-    () =>
-      talkShown && selected !== undefined
-        ? conversationOf(selected, readConversation(app, { view: selected, chats })).blocks
-        : undefined,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads the inbox and the run logs
-    [app, chats, selected, talkShown, tick]
-  );
+  const { talk } = talkPane;
+  const talkShown = talkPane.control.shown;
+  const chatDraft = draftForMode(editMode, chatDrafts.of(viewed?.task.id ?? talk.taskId));
 
-  const talkModel =
-    conversation === undefined
-      ? undefined
-      : buildGateTalkPane({
-          blocks: conversation,
-          draft: chatDraft,
-          scroll: gateTalk.scroll,
-          detailRows: dashboard.layout.detailRows,
-          width: dashboard.layout.detailWidth,
-        });
+  if (talk.lost !== noticedTalkLoss) {
+    setNoticedTalkLoss(talk.lost);
+
+    if (talk.lost !== undefined) {
+      notify(
+        lostPromptNotice(
+          { taskId: talk.lost, reason: 'left-gate' },
+          keyBindings.firstKey('leave-prompt', 'prompt-lost')
+        )
+      );
+    }
+  }
 
   // Settled before the rest of this render, so that a gate raised by the same reload does not take the keys.
   const promptFocus = onList
     ? settledPromptFocus(storedPrompt, {
         selected,
-        beforeReload: views === knownViews ? undefined : knownViews,
+        beforeReload: reloaded ? knownViews : undefined,
         detailShown,
       })
     : storedPrompt;
@@ -562,7 +572,7 @@ export function App({
   const promptDraft = draftForMode(editMode, promptDrafts.of(current?.task.id));
 
   const gatePanels = useGatePanels({ selected: gateTarget, tasks: views });
-  const listGateFocus = detailShown && !gateTalk.active ? gatePanels.focus : 'none';
+  const listGateFocus = detailShown && !talk.active ? gatePanels.focus : 'none';
   const gateFocus = viewed === undefined ? listGateFocus : gateTabFocus(placed, gatePanels.focus);
   const gateActive = gateFocus !== 'none';
 
@@ -583,7 +593,7 @@ export function App({
     if (viewed === undefined) {
       const listKey = keyBindings.firstKey(talkShown ? 'reply' : 'focus-prompt', 'dashboard');
 
-      return gateActive || gateTalk.active ? undefined : listKey;
+      return gateActive || talk.active ? undefined : listKey;
     }
 
     return gateFocus === 'options' ? keyBindings.firstKey('focus-prompt', 'gate-tab') : undefined;
@@ -628,13 +638,14 @@ export function App({
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const overlayLineCounts = { graph: graphLines.length, decisions: decisions.entries.length };
   const ownTextActive = gateFocus === 'typing' && mode.kind === 'browse';
-  const talkFocused = gateTalk.active && mode.kind === 'browse';
+  const talkFocused = talk.active && mode.kind === 'browse';
 
   const scope = keyScopeOf(mode, frame, {
     prompt: promptFocus.kind,
     promptActive,
     gate: gateFocus,
-    talkActive: gateTalk.active,
+    talkActive: talk.active,
+    talkLost: talk.lost !== undefined,
   });
 
   const shown = frame?.shown ?? placed;
@@ -681,10 +692,8 @@ export function App({
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
           queue: content.rows.find(row => row.view === selected) ?? {},
           openKey: keyBindings.firstKey('open-view', 'dashboard'),
-          layout:
-            talkModel === undefined
-              ? dashboard.layout
-              : { detailWidth: dashboard.layout.detailWidth, detailRows: talkModel.layout.questionRows },
+          layout: dashboard.layout,
+          questionRows: talkPane.model?.layout.questionRows,
         });
 
   /** The pane with the gate questions on screen. */
@@ -774,7 +783,7 @@ export function App({
     const focusesPrompt = focusesPromptOnSelect(views.find(view => view.task.id === taskId));
     setPromptFocus(focusesPrompt ? typingInto(taskId) : NO_PROMPT);
     gatePanels.leave();
-    gateTalk.leave();
+    talk.leave();
 
     setDetailScroll(
       focusesPrompt && taskId !== undefined ? detailScrollAt({ taskId, gateKey: undefined }, 'prompt') : undefined
@@ -1046,6 +1055,7 @@ export function App({
     },
     leavePrompt: () => {
       setPromptFocus(NO_PROMPT);
+      talk.leave();
     },
     focusGate,
     leaveGate: () => {
@@ -1115,36 +1125,6 @@ export function App({
     },
   });
 
-  const scrollConversation = (delta: number) => {
-    if (talkModel !== undefined) {
-      gateTalk.scrollTo(conversationScroll(talkModel.window, delta));
-    }
-  };
-
-  const gateTalkControl: GateTalkControl = {
-    shown: talkShown,
-    noAgent: detailShown && !talkShown,
-    focus: () => {
-      if (!detailShown) {
-        notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
-
-        return;
-      }
-      if (selected === undefined) {
-        return;
-      }
-      const { id } = selected.task;
-      taskList.reveal(id);
-      setSelectedId(id);
-      setPromptFocus(NO_PROMPT);
-      gateTalk.focus(id);
-    },
-    scrollBy: scrollConversation,
-    leave: () => {
-      gateTalk.leave();
-    },
-  };
-
   const runAction = (action: DispatchedAction) => {
     const gate = shownGate();
 
@@ -1167,7 +1147,7 @@ export function App({
       controls,
       stagePicker,
       gateBoards: gateBoards(gate),
-      gateTalk: gateTalkControl,
+      gateTalk: talkPane.control,
       layoutRequest: {
         ...layoutRequest,
         openInput: () => {
@@ -1231,9 +1211,7 @@ export function App({
 
         return;
       case 'scroll-detail':
-        if (talkModel !== undefined && talkModel.lines.length > 0 && command.row >= talkModel.layout.questionRows) {
-          scrollConversation(command.delta);
-        } else if (pane !== undefined) {
+        if (!talkPane.wheelAt(command.row, command.delta) && pane !== undefined) {
           setDetailScroll(stored => scrollDetailBy(stored, pane.extent, command.delta));
         }
 
@@ -1429,32 +1407,6 @@ export function App({
     });
   };
 
-  const detailTalk = (): ReactNode => {
-    if (talkModel === undefined || selected === undefined) {
-      return null;
-    }
-    const width = dashboard.layout.detailWidth;
-
-    const input = messageInput(selected, {
-      scope: 'gate-talk',
-      focused: talkFocused,
-      accent: gateTalk.active,
-      focusKey: keyBindings.firstKey('focus-prompt', scope) ?? keyBindings.firstKey('gate-talk-focus', scope),
-      onSubmit: text => {
-        const sent = sendFromChat(selected.task, text);
-        if (sent) {
-          gateTalk.scrollTo(FOLLOW);
-        }
-
-        return sent;
-      },
-      width,
-      height: talkModel.layout.inputRows,
-    });
-
-    return <GateTalkPane model={talkModel} width={width} input={input} />;
-  };
-
   const fileChatInput = (): ReactNode => {
     const diff = frame?.files?.diff;
     const input = frame && viewPane(frame, 'files')?.layout.files.input;
@@ -1633,8 +1585,32 @@ export function App({
         waitingFor={waitingFor}
         detailLines={pane?.lines ?? []}
         detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}
-        detailTalk={detailTalk()}
-        detailFocused={promptActive || gateActive || gateTalk.active}
+        detailTalk={
+          <GateTalkDetail
+            pane={talkPane}
+            view={selected}
+            width={dashboard.layout.detailWidth}
+            input={place =>
+              messageInput(place.view, {
+                scope: 'gate-talk',
+                focused: talkFocused,
+                accent: place.accent,
+                focusKey: keyBindings.firstKey('focus-prompt', scope) ?? keyBindings.firstKey('gate-talk-focus', scope),
+                onSubmit: text => {
+                  const sent = sendFromChat(place.view.task, text);
+                  if (sent) {
+                    place.onSent();
+                  }
+
+                  return sent;
+                },
+                width: dashboard.layout.detailWidth,
+                height: place.height,
+              })
+            }
+          />
+        }
+        detailFocused={promptActive || gateActive || talk.active}
         layout={dashboard.layout}
         dividerActive={arranged.dragging}
         webUrl={webUrl}

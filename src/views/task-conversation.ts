@@ -49,3 +49,11 @@ export function conversationOf(view: TaskView, { events, runChats }: Conversatio
 
   return { entries, blocks: failure === undefined ? blocks : [...blocks, { kind: 'failure', text: failure }] };
 }
+
+/** The blocks of the task's conversation, from its inbox and run logs. */
+export function conversationBlocks(
+  app: Pick<FactoryAppApi, 'inboxEvents'>,
+  sources: { readonly view: TaskView; readonly chats: RunChatCache }
+): readonly ChatBlock[] {
+  return conversationOf(sources.view, readConversation(app, sources)).blocks;
+}

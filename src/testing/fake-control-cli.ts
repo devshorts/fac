@@ -10,9 +10,15 @@ import { processEnvironment } from '../env/process.environment.js';
  * Stands in for claude in a pty. It prints `ready:<columns>x<rows>` and `cwd:<dir>`, prints `size:<columns>x<rows>`
  * on every resize, and answers each key with `got:"<key>"`, except:
  * q prints `last` and exits 3; h hides the cursor; c leaves the alternate screen and hides the cursor in one
- * sequence.
+ * sequence; b starts a background member of its process group that ignores SIGHUP and prints `bg:<pid>`.
  */
 const SCRIPT = `
+const { spawn } = require('node:child_process');
+const BACKGROUND = "process.on('SIGHUP', () => {}); setInterval(() => {}, 1000); process.send('ready');";
+const background = () => {
+  const child = spawn(process.execPath, ['-e', BACKGROUND], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  child.once('message', () => { out('bg:' + child.pid + '\\r\\n'); child.disconnect(); });
+};
 const out = text => process.stdout.write(text);
 const size = () => process.stdout.columns + 'x' + process.stdout.rows;
 process.stdin.setRawMode(true);
@@ -23,6 +29,7 @@ process.stdin.on('data', data => {
   if (key === 'q') { out('last\\r\\n'); process.exit(3); }
   else if (key === 'h') out('\\x1b[?25l');
   else if (key === 'c') out('\\x1b[?1049;25l');
+  else if (key === 'b') background();
   else out('got:' + JSON.stringify(key) + '\\r\\n');
 });
 `;

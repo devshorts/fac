@@ -6,6 +6,8 @@ import type { PtyLauncher, PtyProcess, PtySize } from '../process/pty-launcher.j
  */
 export class ScriptedPty implements PtyProcess {
   readonly exited: Promise<number>;
+  /** When set, kill() rejects with it. */
+  killError: Error | undefined;
   size: PtySize | undefined;
   private readonly listeners: ((data: string) => void)[] = [];
   constructor(readonly pid: number) {
@@ -31,7 +33,7 @@ export class ScriptedPty implements PtyProcess {
   kill(): Promise<void> {
     this.exit(129);
 
-    return Promise.resolve();
+    return this.killError === undefined ? Promise.resolve() : Promise.reject(this.killError);
   }
 
   onData(listener: (data: string) => void): () => void {

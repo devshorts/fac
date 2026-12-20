@@ -61,6 +61,8 @@ export class ControlSession {
   /** Bumps on every spawn, so callbacks of an earlier process can tell they are stale. */
   private generation = 0;
   private readonly listeners = new Set<() => void>();
+  /** Kills of earlier process groups started by restart(); each leaves the set when it settles. */
+  private readonly pendingKills = new Set<Promise<void>>();
   private size: PtySize;
   private readonly terminal: XtermTerminal;
   private unsubscribeData: (() => void) | undefined;
@@ -120,7 +122,7 @@ export class ControlSession {
       return;
     }
     this.unsubscribeData?.();
-    void this.child?.kill();
+    this.trackKill(this.child);
     this.terminal.reset();
     this.cursorVisible = true;
     this.spawn();
@@ -183,7 +185,7 @@ export class ControlSession {
     for (const handler of this.cursorHandlers) {
       handler.dispose();
     }
-    await this.child?.kill();
+    await Promise.all([this.child?.kill(), ...this.pendingKills]);
     this.terminal.dispose();
   }
 
@@ -211,6 +213,19 @@ export class ControlSession {
     }
 
     this.bump();
+  }
+
+  private trackKill(child: PtyProcess | undefined): void {
+    if (child === undefined) {
+      return;
+    }
+
+    const settle = (): void => {
+      this.pendingKills.delete(kill);
+    };
+
+    const kill = child.kill().then(settle, settle);
+    this.pendingKills.add(kill);
   }
 
   private watchCursorMode({ final, visible }: { final: 'h' | 'l'; visible: boolean }): IDisposable {

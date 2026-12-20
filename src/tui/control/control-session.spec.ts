@@ -189,6 +189,45 @@ describe('ControlSession', () => {
     expect(probePid(pid)).toBe(false);
   });
 
+  it('dispose after restart leaves no process of the earlier group', async () => {
+    const harness = new SessionHarness();
+    await harness.waitForText('ready:');
+    harness.session.write('b');
+    await harness.waitForText('bg:');
+    const background = Number(/bg:(\d+)/.exec(harness.text)?.[1]);
+
+    onTestFinished(() => {
+      if (probePid(background)) {
+        process.kill(background, 'SIGKILL');
+      }
+    });
+
+    harness.session.write('q');
+    await harness.waitFor(() => harness.session.state.kind === 'ended', 'the session to end');
+
+    harness.session.restart();
+    await harness.session.dispose();
+
+    expect(probePid(background)).toBe(false);
+  });
+
+  it('a rejected restart kill still lets dispose resolve', async () => {
+    const launcher = new ScriptedPtyLauncher();
+
+    const session = ControlSession.start({
+      launcher,
+      command: { command: 'claude', args: [], cwd: '/', env: {} },
+      size: SIZE,
+    });
+
+    launcher.child(0).killError = new Error('kill failed');
+    launcher.child(0).exit(0);
+    await waitUntil(() => session.state.kind === 'ended');
+    session.restart();
+
+    await expect(session.dispose()).resolves.toBeUndefined();
+  });
+
   it('hangUpNow leaves no process', async () => {
     const harness = new SessionHarness();
     await harness.waitForText('ready:');

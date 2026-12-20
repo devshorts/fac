@@ -2,6 +2,7 @@ import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
 
 import { latestRound } from '../tasks/latest-round.js';
 import { NEW_SESSION_NOTE } from '../tasks/new-session-note.js';
+import { runAgentLabel } from '../tasks/run-agent.js';
 import { sentBackReason } from './sent-back-reason.js';
 import { type TimedRun, timedRuns, type TimedRunsInput } from './timed-runs.js';
 
@@ -168,17 +169,28 @@ function continuesSession(run: RunRecord, runs: readonly TimedRun[]): boolean {
   return run.sessionId !== undefined && runs.slice(0, index).some(other => other.run.sessionId === run.sessionId);
 }
 
-/** From the task's latest failure, whose reason names each persona that failed, e.g. 'salt did not write salt.md'. */
+/**
+ * From the task's latest failure, whose reason names each run that failed by its label, e.g. 'salt did not write
+ * salt.md'. A reason belongs to the run with the longest label it starts with, so 'salt for a/b ...' is not salt's.
+ */
 function recordedFailure(run: RunRecord, { view: { task } }: RunExplanationsInput): string | undefined {
   const { lastFailure } = task;
-  if (lastFailure?.stage !== run.stage || !latestRound(task.runs, run.stage).includes(run)) {
+  const round = latestRound(task.runs, run.stage);
+  if (lastFailure?.stage !== run.stage || !round.includes(run)) {
     return undefined;
   }
-  const prefix = `${run.persona} `;
+  const prefixes = round.flatMap(other => runAgentLabel(other) ?? []).map(label => `${label} `);
+  const prefix = `${runAgentLabel(run)} `;
+
+  const owner = (reason: string) =>
+    prefixes
+      .filter(candidate => reason.startsWith(candidate))
+      .toSorted()
+      .at(-1);
 
   return lastFailure.reason
     .split('; ')
-    .find(reason => reason.startsWith(prefix))
+    .find(reason => owner(reason) === prefix)
     ?.slice(prefix.length);
 }
 
@@ -288,7 +300,7 @@ function roundFailures(last: EndedRun, worked: readonly EndedRun[]): string | un
   const failures = inRound.flatMap(({ run, ending: { outcome, reason } }) =>
     outcome === 'passed' || reason === undefined
       ? []
-      : [run.persona === undefined ? reason : `${run.persona} ${reason}`]
+      : [run.persona === undefined ? reason : `${runAgentLabel(run)} ${reason}`]
   );
 
   return failures.length === 0 ? undefined : failures.join('; ');
@@ -319,7 +331,10 @@ function repeatCause({ run }: EndedRun, prior: EndedRun, { between, causes, work
   if (run.note?.startsWith(NEW_SESSION_NOTE) && shared !== undefined) {
     return failureDriven && escalated(run, worked) ? failureRepeat(priorRoundEnding(prior, worked), true) : shared;
   }
-  const sameRound = run.round !== undefined && run.round === prior.run.round && run.persona !== prior.run.persona;
+
+  const sameRound =
+    run.round !== undefined && run.round === prior.run.round && runAgentLabel(run) !== runAgentLabel(prior.run);
+
   if (sameRound && shared !== undefined) {
     const before = worked.findLast(other => other.run.stage === run.stage && other.run.round !== run.round);
 
@@ -331,9 +346,10 @@ function repeatCause({ run }: EndedRun, prior: EndedRun, { between, causes, work
   return failureRepeat(priorRoundEnding(prior, worked), escalated(run, worked));
 }
 
-/** True when the run launched on a different escalation step than the persona's previous run in the stage. */
+/** True when the run launched on a different escalation step than the previous run of its label in the stage. */
 function escalated(run: RunRecord, worked: readonly EndedRun[]): boolean {
-  const previous = worked.findLast(other => other.run.stage === run.stage && other.run.persona === run.persona);
+  const agent = runAgentLabel(run);
+  const previous = worked.findLast(other => other.run.stage === run.stage && runAgentLabel(other.run) === agent);
 
   return run.escalatedAfter !== undefined && run.escalatedAfter !== previous?.run.escalatedAfter;
 }

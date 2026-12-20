@@ -15,6 +15,10 @@ where a task goes when it fails. A persona is an agent role such as planner, bui
 what its persona reads and writes. A scope is a `.factory/scope.yaml` file in a sub-folder of the repo: it adds
 checks, context documents and hook steps for tasks that change files in that folder.
 
+A scope file's `review` holds notes or a checklist for this folder's reviewer run; absent, the scope adds no reviewer
+run. A persona entry's `perScope` runs that persona once more for each touched scope with review notes; it needs
+`gate: auto`, and absent, the stage has no scope runs.
+
 ## Reading and validating
 
 The loader reads `factory.yaml` and the persona files, parses the YAML, and validates each against the zod

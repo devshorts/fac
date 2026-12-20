@@ -72,6 +72,13 @@ describe('repeatedDelivery', () => {
     expect(repeatedDelivery(runs, critic)).toEqual(old);
     expect(repeatedDelivery([...runs, personaRun()], critic)).toBeUndefined();
   });
+
+  it('keeps the runs of one persona with different scopes apart', () => {
+    const scoped = personaRun({ scope: 'a/b', delivery: reviewDelivery() });
+
+    expect(repeatedDelivery([delivered], { ...critic, scope: 'a/b' })).toBeUndefined();
+    expect(repeatedDelivery([scoped, personaRun()], { ...critic, scope: 'a/b' })).toEqual(scoped.delivery);
+  });
 });
 
 describe('keptOutputs', () => {

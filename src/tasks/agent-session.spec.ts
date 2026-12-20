@@ -14,6 +14,12 @@ describe('agentSessionName', () => {
       'fac T-011 synthesize (synthesizer)'
     );
   });
+
+  it('names a scope run after its label', () => {
+    expect(agentSessionName({ taskId: 'T-1', stage: 'review', persona: 'reviewer', scope: 'a/b' })).toBe(
+      'fac T-1 review (reviewer for a/b)'
+    );
+  });
 });
 
 describe('latestAgentSession', () => {

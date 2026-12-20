@@ -487,6 +487,16 @@ describe('workingPersonas', () => {
       options: { runs: [RunTimes.run({ stage: 'plate', from: 10 })] },
       expected: [],
     },
+    {
+      name: 'a scope run by its label',
+      options: {
+        runs: [
+          RunTimes.run({ stage: 'taste', persona: 'salt', round: 1, from: 10 }),
+          RunTimes.run({ stage: 'taste', persona: 'salt', scope: 'a/b', round: 1, from: 10 }),
+        ],
+      },
+      expected: ['salt', 'salt for a/b'],
+    },
   ])('names $name', ({ options, expected }) => {
     const view = taskView('T-001', {
       status: 'running',

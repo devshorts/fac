@@ -17,6 +17,7 @@ import { waitsForSlot } from '../../queue/slot-wait.js';
 import { StageHolds } from '../../queue/stage-holds.js';
 import { tasksById, waitsFor } from '../../queue/task-queue.js';
 import { readBriefChat } from '../../tasks/brief-chat.js';
+import { runAgentLabel } from '../../tasks/run-agent.js';
 import { type StackStep, stackStep } from '../../tasks/task-stack.js';
 import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../../tasks/task-state.js';
 import { errorMessage } from '../errors.js';
@@ -275,20 +276,22 @@ export class TaskDriver {
 
   private async chatWith(
     record: TaskRecord,
-    { persona: name, sessionId, round }: StageSession,
+    { persona: name, scope, sessionId, round }: StageSession,
     input: { text: string; channel: StageRunChannel }
   ): Promise<ChatOutcome> {
+    const agent = runAgentLabel({ persona: name, scope }) ?? name;
     try {
       const persona = this.personaRuns.persona(name);
       const { stage } = record.state;
-      const { outcome, limit } = await this.personaRuns.chat({ ...input, record, stage, persona, round, sessionId });
+      const chat = { ...input, record, stage, persona, scope, round, sessionId };
+      const { outcome, limit } = await this.personaRuns.chat(chat);
       if (outcome.resumeFailure !== undefined) {
         return { kind: 'notResumed', failure: outcome.resumeFailure };
       }
 
-      return limit === undefined ? { kind: 'delivered' } : { kind: 'failed', persona: name, reason: limitText(limit) };
+      return limit === undefined ? { kind: 'delivered' } : { kind: 'failed', persona: agent, reason: limitText(limit) };
     } catch (error) {
-      return { kind: 'failed', persona: name, reason: (error as Error).message };
+      return { kind: 'failed', persona: agent, reason: (error as Error).message };
     }
   }
 

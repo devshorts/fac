@@ -3,17 +3,20 @@ import type { GitService } from '../../../git/git-service.js';
 import type { FactoryPaths } from '../../../paths/factory-paths.js';
 import type { TaskState } from '../../../tasks/task-state.js';
 import type { TaskStore } from '../../../tasks/task-store.js';
-import type { BuiltPrompt } from '../../engine-contracts.js';
+import type { BuiltPrompt, ScopeReview } from '../../engine-contracts.js';
 import type { TaskRecord } from '../driver-task-record.js';
 import type { StageRun } from '../stage/driver-stage-run.js';
 import type { FinishedPersonaRun, PersonaRuns } from './driver-persona-runs.js';
 import type { StageRunChannel } from './driver-run-channel.js';
 import type { PersonaOutcome, PersonaResult } from './persona-results.js';
 
+import { personaForScope } from '../../../config/personas/scoped-persona.js';
 import { personaOutputs, sizeCapOf } from '../../../config/schema.js';
 import { gateFileFor } from '../../../tasks/gate-questions.js';
 import { NEW_SESSION_NOTE } from '../../../tasks/new-session-note.js';
 import { failsOwedVerdict } from '../../../tasks/owed-verdict.js';
+import { runAgentLabel } from '../../../tasks/run-agent.js';
+import { FactoryError } from '../../errors.js';
 import { personaPrompt } from '../../prompts/persona-prompt.js';
 import { buildResumeMessage } from '../../prompts/prompt.js';
 import { parseBlockedReason } from '../../signals/blocked-report.js';
@@ -45,6 +48,16 @@ export interface JudgedRunInput {
   resumeSessionId?: string;
   /** Optional remark recorded on the run (e.g. why a cold session started afresh). */
   note?: string;
+  /** Folder of the touched scope the run reviews, with the notes of that scope; absent for every other run. */
+  scope?: string;
+}
+
+/** The persona a run plays and what its prompt says about its scope. */
+interface RunPersona {
+  persona: Persona;
+  /** runAgentLabel of the run, e.g. "reviewer for a/b". */
+  agent: string;
+  scopeReview?: ScopeReview;
 }
 
 interface LateDelivery {
@@ -52,6 +65,7 @@ interface LateDelivery {
   channel: StageRunChannel;
   stage: string;
   persona: Persona;
+  scope: string | undefined;
   round: number | undefined;
   sessionId: string;
 }
@@ -69,20 +83,29 @@ export class JudgedPersonaRuns {
       return limitResult(spent, place);
     }
 
-    const persona = this.deps.personaRuns.forStage(input.entry);
+    const { persona, agent, scopeReview } = this.runPersona(input, run);
+    const { scope } = input;
     const feedback = run.feedback ?? record.state.pendingFeedback;
 
-    const { files, repeated } = this.snapshot(record, { stage: stage.name, persona, feedback, revising: run.revising });
+    const { files, repeated } = this.snapshot(record, {
+      stage: stage.name,
+      persona,
+      scope,
+      feedback,
+      revising: run.revising,
+    });
+
     const newFeedback = feedback !== undefined && repeated === undefined;
-    const finished = await this.start({ ...input, persona, feedback, newFeedback }, run);
-    const settled = this.settle(finished, { persona, place });
+    const finished = await this.start({ ...input, persona, scopeReview, feedback, newFeedback }, run);
+    const settled = this.settle(finished, { agent, place });
     if (settled !== undefined) {
       return settled;
     }
 
     const { runId, outcome } = finished;
-    const result = this.conclude({ record, stage: stage.name, persona, runId, files, feedback }, outcome.turnTexts);
-    const late = { record, channel, stage: stage.name, persona, round, sessionId: outcome.sessionId };
+    const concluded = { record, stage: stage.name, persona, agent, runId, files, feedback };
+    const result = this.conclude(concluded, outcome.turnTexts);
+    const late = { record, channel, stage: stage.name, persona, scope, round, sessionId: outcome.sessionId };
     const limit = finished.limit ?? (await this.lateLimit(late));
     if (limit !== undefined) {
       return limitResult(limit, place);
@@ -97,6 +120,7 @@ export class JudgedPersonaRuns {
       record: TaskRecord;
       stage: string;
       persona: Persona;
+      agent: string;
       runId: string;
       files: TaskFileSnapshot;
       feedback: string | undefined;
@@ -190,11 +214,12 @@ export class JudgedPersonaRuns {
     record: TaskRecord;
     stage: string;
     persona: Persona;
+    agent: string;
     runId: string;
     files: TaskFileSnapshot;
     turnTexts: readonly string[];
   }): PersonaOutcome {
-    const { record, persona, files } = input;
+    const { record, persona, agent, files } = input;
     const signals = parseSignals(input.turnTexts, flagsReadFrom(this.deps.config.workflow, input.stage));
     const { verdict, needsHuman, size, risk, flags } = signals;
     record.updateRun(input.runId, { verdict, needsHuman, size, risk, flags });
@@ -207,7 +232,7 @@ export class JudgedPersonaRuns {
     const lastTurn = input.turnTexts.at(-1) ?? '';
     if (persona.captureTo !== undefined) {
       if (lastTurn.trim() === '') {
-        const reason = `${persona.name} returned no text for ${persona.captureTo}`;
+        const reason = `${agent} returned no text for ${persona.captureTo}`;
 
         return { kind: 'fail', reason, failureContext: `${reason}; see the run log for what the agent did.` };
       }
@@ -224,6 +249,7 @@ export class JudgedPersonaRuns {
     return this.judge({
       record,
       persona,
+      agent,
       files,
       verdict: signals.verdict,
       lastTurn,
@@ -234,21 +260,22 @@ export class JudgedPersonaRuns {
   private judge(input: {
     record: TaskRecord;
     persona: Persona;
+    agent: string;
     files: TaskFileSnapshot;
     verdict: 'fail' | 'pass' | undefined;
     needsHuman: boolean | undefined;
     lastTurn: string;
   }): PersonaOutcome {
-    const { persona, record, files } = input;
+    const { persona, agent, record, files } = input;
     const written = files.written();
     const unwritten = persona.writes.filter(name => !written.includes(name));
     if (unwritten.length > 0) {
-      const reason = `${persona.name} did not write ${unwritten.join(', ')}`;
+      const reason = `${agent} did not write ${unwritten.join(', ')}`;
 
       return { kind: 'fail', reason, failureContext: reason };
     }
     if (failsOwedVerdict(persona, input.verdict)) {
-      const reason = input.verdict === 'fail' ? `${persona.name} verdict FAIL` : `${persona.name} gave no verdict`;
+      const reason = input.verdict === 'fail' ? `${agent} verdict FAIL` : `${agent} gave no verdict`;
 
       return {
         kind: 'fail',
@@ -270,15 +297,17 @@ export class JudgedPersonaRuns {
   }
 
   /**
-   * The worktree HEAD sha of this stage and persona's previous completed run, when that commit is still a strict
+   * The worktree HEAD sha of this stage, persona and scope's previous completed run, when that commit is still a strict
    * ancestor of current HEAD (so `git diff <FAC_PREV_HEAD>..HEAD` is a clean incremental diff).
    */
-  private previousHead(task: TaskState, stage: string, persona: string): string | undefined {
+  private previousHead(task: TaskState, stage: string, run: { persona: string; scope?: string }): string | undefined {
+    const agent = runAgentLabel(run);
+
     const prev = task.runs.findLast(
       candidate =>
         candidate.stage === stage &&
         candidate.kind === 'persona' &&
-        candidate.persona === persona &&
+        runAgentLabel(candidate) === agent &&
         candidate.headRef !== undefined
     )?.headRef;
 
@@ -300,14 +329,14 @@ export class JudgedPersonaRuns {
 
   private promptFor(
     stage: JudgedRunInput['stage'],
-    input: { persona: Persona; feedback?: string },
+    input: { persona: Persona; scopeReview?: ScopeReview; feedback?: string },
     { record, touched }: StageRun
   ): BuiltPrompt {
-    const { persona, feedback } = input;
+    const { persona, scopeReview, feedback } = input;
     const task = record.state;
     // claude lets a persona with fewer permissions run exactly vars.check, so a longer command would be denied.
     const hasScopes = persona.permissions === 'full' && needScopeChecks(touched);
-    const prevHead = this.previousHead(task, stage.name, persona.name);
+    const prevHead = this.previousHead(task, stage.name, { persona: persona.name, scope: scopeReview?.folder });
     const baseEnv = this.deps.commandEnv(task, hasScopes);
     const env = prevHead === undefined ? baseEnv : { ...baseEnv, FAC_PREV_HEAD: prevHead };
 
@@ -320,7 +349,29 @@ export class JudgedPersonaRuns {
       sizeCap: sizeCapOf(stage),
       feedback,
       scopes: touched.scopes,
+      scopeReview,
     });
+  }
+
+  /** The entry's persona, or for a scope run that persona with scoped file names and the scope's notes. */
+  private runPersona({ entry, scope }: JudgedRunInput, { touched }: StageRun): RunPersona {
+    const base = this.deps.personaRuns.forStage(entry);
+    if (scope === undefined) {
+      return { persona: base, agent: base.name };
+    }
+
+    const notes = touched.scopes.find(touchedScope => touchedScope.folder === scope)?.review;
+    const writes = entry.perScope?.writes;
+    if (notes === undefined || writes === undefined) {
+      throw new FactoryError(`no review notes or perScope for the scope ${scope}`);
+    }
+
+    const leftOut = base.writes.filter(file => !writes.includes(file));
+    const persona = personaForScope(base, { folder: scope, writes });
+
+    const agent = runAgentLabel({ persona: base.name, scope }) ?? base.name;
+
+    return { persona, agent, scopeReview: { folder: scope, notes, leftOut } };
   }
 
   /**
@@ -329,7 +380,7 @@ export class JudgedPersonaRuns {
    */
   private settle(
     { outcome, limit }: FinishedPersonaRun,
-    { persona, place }: { persona: Persona; place: { taskId: string; stage: string } }
+    { agent, place }: { agent: string; place: { taskId: string; stage: string } }
   ): PersonaResult | undefined {
     const cutShort = outcome.stopped || outcome.exitCode !== 0 || outcome.budgetReached === true;
     if (limit !== undefined && cutShort) {
@@ -339,7 +390,7 @@ export class JudgedPersonaRuns {
       return { result: { kind: 'stopped' }, written: undefined };
     }
     if (outcome.exitCode !== 0) {
-      const reason = `${persona.name} exited with code ${outcome.exitCode}`;
+      const reason = `${agent} exited with code ${outcome.exitCode}`;
 
       return { result: { kind: 'error', reason }, written: undefined };
     }
@@ -350,14 +401,20 @@ export class JudgedPersonaRuns {
   /** The task files before the run; a repeated delivery keeps the outputs it already wrote. */
   private snapshot(
     record: TaskRecord,
-    input: { stage: string; persona: Persona; feedback: string | undefined; revising: boolean }
+    input: {
+      stage: string;
+      persona: Persona;
+      scope: string | undefined;
+      feedback: string | undefined;
+      revising: boolean;
+    }
   ): { files: TaskFileSnapshot; repeated: ReturnType<typeof repeatedDelivery> } {
-    const { stage, persona, feedback } = input;
+    const { stage, persona, scope, feedback } = input;
 
     // A reply asks for a change, even one with the same words as the last.
     const repeated = input.revising
       ? undefined
-      : repeatedDelivery(record.state.runs, { stage, persona: persona.name, feedback });
+      : repeatedDelivery(record.state.runs, { stage, persona: persona.name, scope, feedback });
 
     const read = (name: string) => this.deps.store.readTaskFile(record.taskId, name);
     const kept = repeated === undefined ? [] : keptOutputs(repeated, read);
@@ -375,17 +432,19 @@ export class JudgedPersonaRuns {
     {
       stage,
       persona,
+      scope,
+      scopeReview,
       round,
       resumeSessionId,
       note,
       feedback,
       newFeedback,
-    }: JudgedRunInput & { persona: Persona; feedback?: string; newFeedback: boolean },
+    }: JudgedRunInput & { persona: Persona; scopeReview?: ScopeReview; feedback?: string; newFeedback: boolean },
     run: StageRun
   ): Promise<FinishedPersonaRun> {
     const { record, channel } = run;
     const { personaRuns } = this.deps;
-    const fullPrompt = this.promptFor(stage, { persona, feedback }, run);
+    const fullPrompt = this.promptFor(stage, { persona, scopeReview, feedback }, run);
 
     const prompt: BuiltPrompt =
       resumeSessionId === undefined
@@ -400,7 +459,7 @@ export class JudgedPersonaRuns {
             }),
           };
 
-    const input = { record, channel, stage: stage.name, persona, round, newFeedback };
+    const input = { record, channel, stage: stage.name, persona, scope, round, newFeedback };
 
     const attempt = await personaRuns.run({ ...input, prompt, resumeSessionId, note });
 

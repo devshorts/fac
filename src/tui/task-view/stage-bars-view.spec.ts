@@ -199,6 +199,21 @@ describe('StageBarsView agent rows', () => {
     expect(text[3]).toMatch(/^> plate/);
   });
 
+  it('names a scope agent after its persona and folder', () => {
+    const agents: StageAgentTiming[] = [
+      { persona: 'reviewer', wallMs: 60_000, state: 'passed' },
+      { persona: 'reviewer', scope: 'a/b', wallMs: 30_000, state: 'passed' },
+    ];
+
+    const { text } = draw(
+      [stage('review', [runFor(60)], { agents }), stage('plate', [runFor(10)], { state: 'current' })],
+      { columns: 60 }
+    );
+
+    expect(text[1]).toMatch(/^ {4}reviewer {2,}1m00s /);
+    expect(text[2]).toMatch(/^ {4}reviewer for a\/b {2,}30s /);
+  });
+
   it('keeps the current rows on the current stage when an earlier stage has agent rows', () => {
     const agents: StageAgentTiming[] = [
       { persona: 'salt', wallMs: 60_000, state: 'passed' },

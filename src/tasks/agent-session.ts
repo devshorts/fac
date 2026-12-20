@@ -2,16 +2,19 @@ import type { RunnerKind } from '../config/schema.js';
 import type { RunRecord, TaskState } from './task-state.js';
 
 import { latestRuns } from './latest-round.js';
+import { runAgentLabel } from './run-agent.js';
 
 export interface AgentSessionNameInput {
   taskId: string;
   stage: string;
   persona: string;
+  /** Folder of the scope the run reviews; absent for every other run. */
+  scope?: string;
 }
 
 /** Display name of a stage's agent session, e.g. "fac T-011 synthesize (synthesizer)". */
 export function agentSessionName(input: AgentSessionNameInput): string {
-  return `fac ${input.taskId} ${input.stage} (${input.persona})`;
+  return `fac ${input.taskId} ${input.stage} (${runAgentLabel(input) ?? input.persona})`;
 }
 
 export interface AgentSession {
@@ -30,7 +33,7 @@ function sessionOf(taskId: string, run: RunRecord): AgentSession | undefined {
 
   return {
     id: run.sessionId,
-    name: agentSessionName({ taskId, stage: run.stage, persona: run.persona }),
+    name: agentSessionName({ taskId, stage: run.stage, persona: run.persona, scope: run.scope }),
     runner: run.runner,
     ...(run.model === undefined ? {} : { model: run.model }),
   };

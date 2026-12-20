@@ -54,6 +54,20 @@ describe('a message at a gate', () => {
     });
   });
 
+  it('keeps the scope of the session it resumes', async () => {
+    const h = gateHarness();
+    const gated = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const runs = gated.runs.map(run => (run.sessionId === undefined ? run : { ...run, scope: 'a/b' }));
+    h.store.save({ ...gated, runs });
+
+    h.app.say(gated.id, QUESTION);
+    h.runner.enqueue(ANSWER);
+    const asked = await h.drive(gated.id);
+
+    expect(asked.runs.at(-1)).toMatchObject({ newInput: 'chat', scope: 'a/b' });
+    expect(h.runner.runs[1]?.request.sessionName).toMatch(/ for a\/b\)$/);
+  });
+
   it('leaves the gate open when the run before the gate could not take it', async () => {
     const h = gateHarness();
     const task = h.newTask();

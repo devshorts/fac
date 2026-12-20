@@ -89,6 +89,8 @@ export const RunRecordSchema = z.strictObject({
   stage: z.string(),
   kind: RunKindSchema,
   persona: z.string().optional(),
+  /** Folder of the scope the run reviews; absent for every other run. */
+  scope: z.string().optional(),
   /** Runs of a stage with several personas only: which round of that stage the run belongs to, from 1. */
   round: z.number().int().positive().optional(),
   runner: RunnerKindSchema.optional(),

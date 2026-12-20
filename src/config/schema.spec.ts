@@ -27,3 +27,21 @@ describe('a hook stage', () => {
     expect(workflow.stages.map(isHookStage)).toEqual([false, true]);
   });
 });
+
+describe('perScope', () => {
+  const entry = { persona: 'critic', perScope: { writes: ['review.md'] } };
+
+  it('parses on a stage with gate: auto', () => {
+    const workflow = WorkflowSchema.parse({ stages: [{ ...review, personas: [entry] }] });
+
+    expect(workflow.stages[0]).toMatchObject({ personas: [entry] });
+  });
+
+  it('is rejected on a stage whose gate is not auto', () => {
+    const result = WorkflowSchema.safeParse({ stages: [{ ...review, gate: 'human', personas: [entry] }] });
+
+    expect(result.error?.issues).toMatchObject([
+      { path: ['stages', 0, 'personas', 0, 'perScope'], message: 'perScope needs gate: auto' },
+    ]);
+  });
+});

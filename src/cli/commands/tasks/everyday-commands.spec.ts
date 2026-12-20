@@ -612,6 +612,19 @@ describe('fac status', () => {
     ]);
   });
 
+  it('names a scope run of the latest round by its label', async () => {
+    const h = TastingWorkflow.harness();
+    const failed = await TastingWorkflow.failedTask(h);
+    const runs = failed.runs.map(run => (run.persona === 'heat' ? { ...run, scope: 'a/b' } : run));
+    h.store.save({ ...failed, runs });
+
+    const output = await statusOutput(h, [failed.id]);
+
+    const heat = runs.find(run => run.scope === 'a/b');
+    expect(output).toContain(`last run   taste (heat for a/b, ${heat?.runId})\n`);
+    expect(output).toContain(`fac ${failed.id} taste (heat for a/b) (${heat?.sessionId})`);
+  });
+
   it('names the agents at work', async () => {
     const h = TastingWorkflow.harness();
     const task = h.newTask();

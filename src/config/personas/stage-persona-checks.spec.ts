@@ -66,4 +66,20 @@ describe('stagePersonaProblems', () => {
 
     expect(problems).toEqual([]);
   });
+
+  it('reports perScope writes that the persona does not write', () => {
+    const stage = StageSchema.parse({
+      name: 'review',
+      description: 'Review it',
+      personas: [{ persona: 'reviewer', perScope: { writes: ['review.md', 'notes.md'] } }],
+    });
+
+    const reviewer = { ...personaWith('reviewer', 'task-files'), writes: ['review.md'] };
+
+    const problems = stagePersonaProblems(stage, loaded(reviewer));
+
+    expect(problems).toEqual([
+      { path: 'personas.0.perScope.writes', message: 'persona "reviewer" does not write notes.md' },
+    ]);
+  });
 });

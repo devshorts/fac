@@ -3,6 +3,7 @@ import type { InboxEvent, RunKind, RunUsage } from '../tasks/task-state.js';
 import { personaEntries, type Stage } from '../config/schema.js';
 import { stageFitsSize } from '../engine/workflow/stage-skip.js';
 import { latestRound } from '../tasks/latest-round.js';
+import { runAgentLabel } from '../tasks/run-agent.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { taskVisits, type Visits } from './send-backs.js';
 import { type StageState, stageStates, taskStageStrip } from './task-stages.js';
@@ -27,6 +28,8 @@ export interface StageRunTiming {
 
 export interface StageAgentTiming {
   readonly persona: string;
+  /** Folder of the scope the agent reviews; absent for every other agent. */
+  readonly scope?: string;
   /** Over every round of the stage; undefined: never ran. */
   readonly wallMs: number | undefined;
   /** waiting: has no run in the latest round. */
@@ -47,7 +50,10 @@ export interface StageTiming {
   /** From taskStats: the distinct models its runs used, in first-run order. */
   readonly models: readonly string[];
   readonly runs: readonly StageRunTiming[];
-  /** The personas in list order, when the stage has at least two and is current or has a run; else []. */
+  /**
+   * The personas in list order, then the scope runs in the order they first ran, when the stage has at least two and
+   * is current or has a run; else [].
+   */
   readonly agents: readonly StageAgentTiming[];
 }
 
@@ -107,18 +113,34 @@ function wallMsOf(runs: readonly TimedRun[], timelineEnd: number): number | unde
 
 function stageAgents(stage: Stage, { input, runs, endMs }: TimelineContext): StageAgentTiming[] {
   const { task } = input.view;
-  const latest = new Map(latestRound(task.runs, stage.name).map(run => [run.persona, run.runId]));
+  const latest = new Map(latestRound(task.runs, stage.name).map(run => [runAgentLabel(run), run.runId]));
   const entries = personaEntries(stage).filter(entry => stageFitsSize(entry, task) || latest.has(entry.persona));
-  if (entries.length < 2) {
+  const agents = [...entries.map(({ persona }) => ({ persona })), ...scopeAgents(stage.name, runs)];
+  if (agents.length < 2) {
     return [];
   }
 
-  return entries.map(({ persona }) => {
-    const own = runs.filter(({ run }) => run.stage === stage.name && run.persona === persona);
-    const last = own.find(({ run }) => run.runId === latest.get(persona));
+  return agents.map(agent => {
+    const label = runAgentLabel(agent);
+    const own = runs.filter(({ run }) => run.stage === stage.name && runAgentLabel(run) === label);
+    const last = own.find(({ run }) => run.runId === latest.get(label));
 
-    return { persona, wallMs: wallMsOf(own, endMs), state: last?.state ?? 'waiting' };
+    return { ...agent, wallMs: wallMsOf(own, endMs), state: last?.state ?? 'waiting' };
   });
+}
+
+/** Each persona and scope of the stage's scope runs, in the order they first ran. */
+function scopeAgents(stage: string, runs: readonly TimedRun[]): { persona: string; scope: string }[] {
+  const agents = new Map<string, { persona: string; scope: string }>();
+
+  for (const { run } of runs) {
+    const { persona, scope } = run;
+    if (run.stage === stage && persona !== undefined && scope !== undefined) {
+      agents.set(runAgentLabel({ persona, scope }) ?? persona, { persona, scope });
+    }
+  }
+
+  return [...agents.values()];
 }
 
 function runTimings(runs: readonly TimedRun[], { visits, endMs }: TimelineContext): StageRunTiming[] {

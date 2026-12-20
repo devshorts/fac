@@ -1,5 +1,7 @@
 import type { RunKind, RunRecord } from './task-state.js';
 
+import { runAgentLabel } from './run-agent.js';
+
 const AROUND_STAGE: ReadonlySet<RunKind> = new Set(['before-gate', 'setup']);
 
 /** False for setup and beforeGate commands, which are recorded at the stage they ran before or after. */
@@ -13,7 +15,7 @@ export function stageRuns(runs: readonly RunRecord[], stage: string): RunRecord[
 }
 
 /**
- * The persona runs that say where the stage stands: the newest run of each persona in the round of the stage's last run,
+ * The persona runs that say where the stage stands: the newest run of each persona and scope in the round of the stage's last run,
  * in the order the personas first started. A last run without a round stands alone. [] when the stage never ran or its
  * last run was not a persona's, e.g. it was skipped.
  */
@@ -27,7 +29,7 @@ export function latestRound(runs: readonly RunRecord[], stage: string): RunRecor
     return [last];
   }
 
-  const newest = new Map(ran.filter(run => run.round === last.round).map(run => [run.persona, run]));
+  const newest = new Map(ran.filter(run => run.round === last.round).map(run => [runAgentLabel(run), run]));
 
   return [...newest.values()];
 }

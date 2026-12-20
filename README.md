@@ -342,6 +342,9 @@ checks:
   - make -C services/billing test
 context:
   - docs/ledger.md
+review: |
+  - Every ledger write goes through LedgerService.
+  - Money amounts use integer cents.
 ```
 
 - **`checks`** are shell commands that must pass. They run from the root of the checkout with the `FAC_*` variables, after
@@ -349,13 +352,22 @@ context:
   names the scope. Set `vars.check` too; without it, the builder and the merge stage run the scope checks alone.
 - **`context`** lists files in the folder, relative to it, that every persona gets. Each must be UTF-8 text of at most
   64 KiB.
+- **`review`** holds notes or a checklist for this folder's reviewer. When a stage's persona entry sets `perScope`, each
+  touched scope with `review` gets one more run of that persona, at the same time as the stage's other runs, with the
+  notes in its prompt. Every run must pass. A scope run writes the files in `perScope.writes` under a scoped name, such
+  as `review.services+billing.md`, and leaves the persona's other files to the root run. A failing scope run fails the
+  stage and sends the task back with feedback that names the scope. The views show the run as
+  `reviewer for services/billing`. `perScope` needs `gate: auto`. A scope with `review` in a workflow without
+  `perScope` fails the task and names the scope file. The shipped workflow sets `perScope: { writes: [review.md] }` on
+  the reviewer, and its merge script adds the open medium findings of every `followups.*.md` to the follow-up task.
 - **Which scopes apply**: every folder with a scope file that holds a changed file. `services` and `services/billing` both
   apply to a change in `services/billing`, and their checks and context add up, outermost first. Until the branch has
   changes, the paths in the file that `plannedFilesIn` names (`plan.md` in the shipped workflow) pick the scopes.
 - **`steps`** attach work to a hook point that `factory.yaml` declares (see below). Each step names the hook point and
   either a shell command (`run`) or an existing persona (`persona`).
 - **What a scope cannot do**: add or change personas, stages, gates, hook points, `maxParallel`, merge or deploy, or turn
-  off a root check. fac rejects other keys.
+  off a root check. `review` adds runs of an existing persona only where the workflow sets `perScope`. fac rejects other
+  keys.
 - **An invalid scope file** fails the task that changed it. Other tasks skip that scope with a warning until the file is
   fixed. A committed step that names a hook point the workflow does not declare, an unknown persona or a persona with
   `permissions: full` stops every `fac` command until you fix the file.

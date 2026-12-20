@@ -6,6 +6,7 @@ import type { LogWake } from './log-changes.js';
 
 import { RunLogReader } from '../../logs/run-log-reader.js';
 import { latestRuns } from '../../tasks/latest-round.js';
+import { runAgentLabel } from '../../tasks/run-agent.js';
 import { isQueued, RESTING_STATUSES, type RunRecord } from '../../tasks/task-state.js';
 import { brainstormNote } from '../../views/brainstorm-text.js';
 import { runModelLabel } from '../../views/run-model-label.js';
@@ -133,10 +134,9 @@ export class LogPrinter {
     const reason = run.skipReason === undefined ? '' : `: ${run.skipReason}`;
     const label = runModelLabel(run);
     const model = label === undefined ? '' : `, model ${label}`;
+    const agent = runAgentLabel(run);
 
-    this.options.io.out(
-      `== ${run.stage} (${run.kind}${run.persona ? ` ${run.persona}` : ''}) run ${run.runId}${model}${reason}`
-    );
+    this.options.io.out(`== ${run.stage} (${run.kind}${agent ? ` ${agent}` : ''}) run ${run.runId}${model}${reason}`);
   }
 
   private render(run: RunRecord, raw: string): string | undefined {

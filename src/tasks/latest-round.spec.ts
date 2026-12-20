@@ -46,6 +46,15 @@ describe('latestRound', () => {
       runs: [tasting('salt', 1), tasting('salt', 1, { runId: 'salt-late' }), tasting('heat', 1)],
       expected: ['salt-late', 'heat-1'],
     },
+    {
+      name: 'runs of one persona with different scopes, which stay apart',
+      runs: [
+        tasting('salt', 1),
+        tasting('salt', 1, { runId: 'salt-a', scope: 'a/b' }),
+        tasting('salt', 1, { runId: 'salt-c', scope: 'c' }),
+      ],
+      expected: ['salt-1', 'salt-a', 'salt-c'],
+    },
   ])('handles $name', ({ runs, expected }) => {
     expect(latestRound(runs, 'taste').map(({ runId }) => runId)).toEqual(expected);
   });

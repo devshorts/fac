@@ -31,6 +31,15 @@ describe('stageSessions', () => {
     ]);
   });
 
+  it('keeps the sessions of one persona with different scopes apart', () => {
+    const runs = [run({ round: 1, sessionId: 'root' }), run({ round: 1, scope: 'a/b', sessionId: 'scoped' })];
+
+    expect(stageSessions(runs, 'taste')).toEqual([
+      { persona: 'salt', sessionId: 'root', round: 1 },
+      { persona: 'salt', scope: 'a/b', sessionId: 'scoped', round: 1 },
+    ]);
+  });
+
   it('falls back to an older session for a stage with one persona', () => {
     const runs = [run({ sessionId: 'first' }), run({})];
 

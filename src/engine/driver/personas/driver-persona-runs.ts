@@ -35,6 +35,8 @@ export interface PersonaRunInput {
   channel: RunChannel;
   stage: string;
   persona: Persona;
+  /** Folder of the scope the run reviews; absent for every other run. */
+  scope?: string;
   /** The round of a stage with several personas; absent for any other stage. */
   round?: number;
   prompt: BuiltPrompt;
@@ -147,6 +149,7 @@ export class PersonaRuns {
       stage: input.stage,
       kind: 'persona',
       persona: persona.name,
+      ...(input.scope === undefined ? {} : { scope: input.scope }),
       round: input.round,
       runner,
       model,
@@ -202,7 +205,12 @@ export class PersonaRuns {
         addDirs: [this.deps.paths.taskDir(record.taskId)],
         checkCommand: persona.runsCheck ? checkCommandOf(workflow.vars) : undefined,
         resumeSessionId: input.resumeSessionId,
-        sessionName: agentSessionName({ taskId: record.taskId, stage: input.stage, persona: persona.name }),
+        sessionName: agentSessionName({
+          taskId: record.taskId,
+          stage: input.stage,
+          persona: persona.name,
+          scope: input.scope,
+        }),
         logPath: started.logPath,
         channel: this.liveChannel(input, live),
         onSessionId: sessionId => {

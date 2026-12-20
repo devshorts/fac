@@ -2,6 +2,7 @@ import type { StageAgentTiming, StageTimeline, StageTiming } from '../../views/s
 import type { Tone } from '../text/theme.js';
 import type { StageTimelineDrawing, StageTimelineView } from './stage-timeline-view.js';
 
+import { runAgentLabel } from '../../tasks/run-agent.js';
 import { formatDuration } from '../../views/duration-label.js';
 import {
   agentSegments,
@@ -152,7 +153,7 @@ function agentRow(agent: StageAgentTiming): BarRow {
 
   return {
     marker: '',
-    name: span(`${' '.repeat(AGENT_INDENT)}${agent.persona}`, 'magenta'),
+    name: span(`${' '.repeat(AGENT_INDENT)}${runAgentLabel(agent)}`, 'magenta'),
     time: agent.wallMs === undefined ? span(NO_TIME, 'dim') : span(formatDuration(agent.wallMs), 'text'),
     cost: undefined,
     stillCounting: false,

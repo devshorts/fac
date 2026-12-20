@@ -127,7 +127,10 @@ describe('shipped workflow', () => {
 
     expect(stages[buildIndex + 1]).toMatchObject({
       name: 'review',
-      personas: [{ persona: 'structure-reviewer', sizes: ['medium', 'large'] }, { persona: 'reviewer' }],
+      personas: [
+        { persona: 'structure-reviewer', sizes: ['medium', 'large'] },
+        { persona: 'reviewer', perScope: { writes: ['review.md'] } },
+      ],
       onFail: 'build',
       maxLoops: 1,
     });

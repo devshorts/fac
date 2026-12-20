@@ -331,10 +331,20 @@ export const PersonaEntrySchema = z.strictObject({
   ...personaFields,
   /** Task sizes this persona runs for; absent = every size the stage runs for. A task without a size runs every entry. */
   sizes: z.array(TaskSizeSchema).min(1).optional(),
+  /** Runs this persona once more for each touched scope with review notes. Needs gate: auto. Absent = no scope runs. */
+  perScope: z
+    .strictObject({
+      /** The persona's writes that each scope run writes too, under scopedFileName; it leaves the others to the root run. */
+      writes: z.array(z.string()).min(1),
+    })
+    .optional(),
 });
 export type PersonaEntry = z.infer<typeof PersonaEntrySchema>;
 
-/** Runs and sessions are told apart by persona name, so a stage may list each name once. */
+/**
+ * Runs and sessions are told apart by persona name and scope; a scope run is not a second entry, so a stage may list
+ * each name once.
+ */
 function checkListedOnce(stage: { personas: readonly PersonaEntry[] }, ctx: z.RefinementCtx): void {
   const listed = new Set<string>();
 
@@ -469,6 +479,16 @@ export function sizeCapOf(stage: Stage): SizeCap | undefined {
 /** undefined for a stage without the key and for stages that run no persona. */
 export function beforeGateOf(stage: Stage): BeforeGate | undefined {
   return 'beforeGate' in stage ? stage.beforeGate : undefined;
+}
+
+/** Scope runs never wait at a gate: a reply resumes the stage's root sessions only. */
+function checkNoPerScope(stage: Stage, index: number, ctx: z.RefinementCtx): void {
+  personaEntries(stage).forEach((entry, entryIndex) => {
+    if (entry.perScope !== undefined) {
+      const path = ['stages', index, 'personas', entryIndex, 'perScope'];
+      ctx.addIssue({ code: 'custom', path, message: 'perScope needs gate: auto' });
+    }
+  });
 }
 
 /** gateByRisk may open a gate, so the stage needs gate: human and no option that relies on a gate that always waits. */
@@ -720,6 +740,10 @@ export const WorkflowSchema = z
 
       if (stage.gateByRisk) {
         checkGateByRisk(stage, index, ctx);
+      }
+
+      if (stage.gate !== 'auto') {
+        checkNoPerScope(stage, index, ctx);
       }
 
       for (const name of unknownGateNotePlaceholders(stage.gateNote ?? '', workflow.vars)) {

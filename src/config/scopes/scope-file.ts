@@ -7,7 +7,7 @@ import type { GitService } from '../../git/git-service.js';
 import type { ConfiguredWorkflow, Persona, Workflow } from '../schema.js';
 
 import { type ConfigIssue, FactoryConfigError, parseYamlFile } from '../loader.js';
-import { isHookStage } from '../schema.js';
+import { isHookStage, personaEntries } from '../schema.js';
 
 /** Relative to the scope folder. */
 export const SCOPE_FILE = '.factory/scope.yaml';
@@ -32,6 +32,8 @@ const ScopeFileSchema = z.strictObject({
   /** Files given to every persona, relative to the scope folder; no absolute path, no `..` segment. */
   context: z.array(z.string().min(1).refine(isInsideFolder, 'must be a path inside the scope folder')).default([]),
   steps: ScopeStepsSchema,
+  /** Notes or a checklist for this folder's reviewer run; absent = no scope run. */
+  review: z.string().trim().min(1).optional(),
 });
 
 /** Only the steps, so that a problem elsewhere in the file is left to the task that loads it. */
@@ -44,6 +46,8 @@ export interface Scope {
   /** name: path relative to the repo root. */
   contextDocs: ReadonlyArray<{ name: string; content: string }>;
   steps: readonly ScopeStep[];
+  /** From the scope file; absent = the scope adds no reviewer run. */
+  review?: string;
 }
 
 /** What a scope step may name. */
@@ -177,7 +181,34 @@ export function loadScope(checkout: string, folder: string, rules: ScopeStepRule
     checks: parsed.checks,
     contextDocs: docs.flatMap(({ name, content }) => (content === undefined ? [] : [{ name, content }])),
     steps: parsed.steps,
+    ...(parsed.review === undefined ? {} : { review: parsed.review }),
   };
+}
+
+/** When a scope has review notes and no stage entry has perScope, the error naming its scope file; else undefined. */
+export function unreviewedScopeError(
+  workflow: Pick<Workflow, 'stages'>,
+  scopes: readonly Scope[]
+): InvalidScopeError | undefined {
+  if (workflow.stages.some(stage => personaEntries(stage).some(entry => entry.perScope !== undefined))) {
+    return undefined;
+  }
+
+  const files = scopes
+    .filter(scope => scope.review !== undefined)
+    .map(scope => path.posix.join(scope.folder, SCOPE_FILE));
+
+  if (files.length === 0) {
+    return undefined;
+  }
+
+  const message =
+    'review needs a persona entry with perScope in factory.yaml; add perScope: { writes: [review.md] } to the reviewer';
+
+  return new InvalidScopeError(
+    files.map(file => ({ file, path: 'review', message })),
+    files
+  );
 }
 
 function undeclaredHookMessage(hook: string, declared: ReadonlySet<string>): string {

@@ -16,6 +16,7 @@ import { BrokenGitSetup } from '../../testing/broken-git-setup.js';
 import { BuiltCli } from '../../testing/built-cli.js';
 import { SCOPE_FOLDERS, ScopeFixture } from '../../testing/scope-fixture.js';
 import { StageScriptRepo } from '../../testing/stage-script-repo.js';
+import { scopedFileName } from '../personas/scoped-persona.js';
 
 const BRANCH = 'factory/T-001-a';
 const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
@@ -1406,6 +1407,19 @@ describe('shipped merge stage follow-ups', () => {
     expect(created).toHaveLength(1);
     expect(created[0]?.brief).toContain(`${STRUCTURE_FOLLOWUPS}\n${FOLLOWUPS}`);
     expect(created[0]?.brief).not.toContain('left by an earlier run');
+  });
+
+  it('carries the findings of a scope reviewer', async () => {
+    const scoped = '- medium: a/b rounds cents\n';
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+    stage.writeTaskFile(scopedFileName('followups.md', 'a/b'), scoped);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    const created = stage.createdTasks();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.brief).toContain(`${FOLLOWUPS}\n${scoped}`);
   });
 
   it.each([

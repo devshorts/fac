@@ -4,6 +4,7 @@ import type { SiblingTask } from '../../tasks/task-family.js';
 import type { TaskSizing } from '../../tasks/task-state.js';
 import type { BuildPrompt, PromptInput } from '../engine-contracts.js';
 
+import { scopedFileName } from '../../config/personas/scoped-persona.js';
 import { personaOutputs } from '../../config/schema.js';
 import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE } from '../../tasks/gate-questions.js';
 import { SPLIT_CONTRACT, SPLIT_EXAMPLE, SPLIT_FILE } from '../../tasks/split-proposal.js';
@@ -95,6 +96,23 @@ function outputsSection(input: PromptInput): string | undefined {
   const lines = writes.map(name => `- ${path.join(input.taskDir, name)}`);
 
   return section('Outputs', ['Write these files; they are checked after you finish:', '', ...lines]);
+}
+
+function scopeReviewSection({ scopeReview }: PromptInput): string | undefined {
+  if (scopeReview === undefined) {
+    return undefined;
+  }
+  const { folder, notes, leftOut } = scopeReview;
+  const leftOutLine = leftOut.length === 0 ? [] : [` Do not write ${leftOut.join(', ')}.`];
+
+  return section('Scope review', [
+    `You review the folder ${folder} for this task. Its owners ask you to apply these notes:`,
+    '',
+    notes.trim(),
+    '',
+    `Judge only the changes under ${folder}/.${leftOutLine.join('')}`,
+    `Name any other task-folder file you write like ${scopedFileName('notes.md', folder)}.`,
+  ]);
 }
 
 function captureSection(input: PromptInput): string | undefined {
@@ -235,6 +253,7 @@ function firstMessage(input: PromptInput): string {
     familySection(input),
     inputsSection(input),
     outputsSection(input),
+    scopeReviewSection(input),
     captureSection(input),
     plannedSizeSection(input),
     signalsSection(input),

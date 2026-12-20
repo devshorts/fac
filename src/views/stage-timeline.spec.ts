@@ -427,6 +427,19 @@ describe('buildStageTimeline agents', () => {
     ]);
   });
 
+  it('keeps a root and a scope run of one persona apart', () => {
+    const timeline = timelineOf({
+      workflow: { entries: { heat: { sizes: ['large'] }, sour: { sizes: ['large'] } } },
+      size: { value: 'small', source: 'given' },
+      runs: [tasted('salt', [0, 10]), tasted('salt', [0, 30], { scope: 'a/b', verdict: 'fail', sessionId: 'salt-a' })],
+    });
+
+    expect(stageOf(timeline, 'taste').agents).toEqual([
+      { persona: 'salt', wallMs: 10_000, state: 'passed' },
+      { persona: 'salt', scope: 'a/b', wallMs: 30_000, state: 'failed' },
+    ]);
+  });
+
   it('judges a reply at the gate by its own result', () => {
     const reply = tasted('salt', [50, 60], { round: 2, verdict: undefined });
 

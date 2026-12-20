@@ -72,6 +72,17 @@ describe('buildChat', () => {
 
     expect(message).toMatchObject({ stage: 'design' });
   });
+
+  it('names a scope run after its persona and folder', () => {
+    const run = {
+      ...agentRun('r3', { stage: 'review', persona: 'reviewer', startedAt: '2026-01-01T14:00:00.000Z' }),
+      scope: 'a/b',
+    };
+
+    const chat = buildChat([], [{ run, items: [{ kind: 'text', text: 'Looks fine.' }] }]);
+
+    expect(chat).toMatchObject([{ kind: 'agent', persona: 'reviewer for a/b' }]);
+  });
 });
 
 function tool(runId: string, stage: string, text: string): ChatEntry {

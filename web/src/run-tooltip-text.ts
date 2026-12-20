@@ -3,6 +3,7 @@ import { format, isSameDay } from 'date-fns';
 import type { RunRecord } from '../../src/tasks/task-state.js';
 import type { RunCause, RunExplanation, RunOutcome } from '../../src/views/run-explanations.js';
 
+import { runAgentLabel } from '../../src/tasks/run-agent.js';
 import { formatDuration } from '../../src/views/duration-label.js';
 import { costLabel, reportedTokensLabel } from '../../src/views/task-stats.js';
 
@@ -50,8 +51,10 @@ function joined(parts: readonly (string | undefined)[]): TooltipLine[] {
   return known.length === 0 ? [] : [{ text: known.join(', ') }];
 }
 
-function agentLine({ persona, runner, model, effort }: RunRecord): TooltipLine[] {
-  return joined([persona, runner, model, effort === undefined ? undefined : `${effort} effort`]);
+function agentLine(run: RunRecord): TooltipLine[] {
+  const { runner, model, effort } = run;
+
+  return joined([runAgentLabel(run), runner, model, effort === undefined ? undefined : `${effort} effort`]);
 }
 
 function usageLine(run: RunRecord): TooltipLine[] {

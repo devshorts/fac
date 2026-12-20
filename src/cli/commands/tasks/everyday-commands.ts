@@ -6,6 +6,7 @@ import type { CommandSpec } from '../../command-spec.js';
 import { FactoryError } from '../../../engine/errors.js';
 import { dependencyLinks, type DependencyLinks } from '../../../queue/task-queue.js';
 import { latestRuns } from '../../../tasks/latest-round.js';
+import { runAgentLabel } from '../../../tasks/run-agent.js';
 import { TaskStatusSchema } from '../../../tasks/task-state.js';
 import { baseBranchFailureLabel } from '../../../views/base-branch-label.js';
 import {
@@ -206,9 +207,12 @@ function lastRunLabels(runs: readonly RunRecord[]): string[] {
     return ['-'];
   }
 
-  return latest.map(({ stage, persona, runId }) =>
-    latest.length === 1 || persona === undefined ? `${stage} (${runId})` : `${stage} (${persona}, ${runId})`
-  );
+  return latest.map(run => {
+    const { stage, runId } = run;
+    const agent = runAgentLabel(run);
+
+    return latest.length === 1 || agent === undefined ? `${stage} (${runId})` : `${stage} (${agent}, ${runId})`;
+  });
 }
 
 function ticketLabel(ticket: TicketRef | undefined): string {

@@ -35,6 +35,7 @@ import {
   type Stage,
   type TrialChecksStage,
 } from '../../../config/schema.js';
+import { unreviewedScopeError } from '../../../config/scopes/scope-file.js';
 import { renderGateNote, usesPrNumber } from '../../../config/stages/gate-note.js';
 import { RunLogReader } from '../../../logs/run-log-reader.js';
 import { CheckTrialRunner } from '../../../onboard/check-trials.js';
@@ -44,6 +45,7 @@ import { appendShellLogLine } from '../../../process/shell-output-log.js';
 import { commandLogText } from '../../../runners/log-format.js';
 import { latestRound, nextRound } from '../../../tasks/latest-round.js';
 import { COLD_SESSION_NOTE } from '../../../tasks/new-session-note.js';
+import { runAgentLabel } from '../../../tasks/run-agent.js';
 import { SPLIT_FILE, splitGateNote } from '../../../tasks/split-proposal.js';
 import { joinTexts } from '../../join-texts.js';
 import { parseBlockedReason } from '../../signals/blocked-report.js';
@@ -89,8 +91,8 @@ interface RecordedShellRun extends ShellRunResult {
   logPath: string;
 }
 
-/** A persona of a round and the session it continues, if any. */
-type RoundEntry = Pick<JudgedRunInput, 'entry' | 'note' | 'resumeSessionId'>;
+/** A persona of a round, the scope it reviews, if any, and the session it continues, if any. */
+type RoundEntry = Pick<JudgedRunInput, 'entry' | 'note' | 'resumeSessionId' | 'scope'>;
 
 interface FinishedEntry extends PersonaResult {
   entry: PersonaEntry;
@@ -322,9 +324,9 @@ export class StageExecutor {
     const finished = await RunChannelFan.runAll(
       channel,
       this.roundEntries(stage, run),
-      async ({ entry, resumeSessionId, note }, branch): Promise<FinishedEntry> => {
+      async ({ entry, resumeSessionId, note, scope }, branch): Promise<FinishedEntry> => {
         const outcome = await this.personaRunOrError(
-          { stage, entry, round, resumeSessionId, note },
+          { stage, entry, round, resumeSessionId, note, scope },
           { ...run, channel: branch }
         );
 
@@ -365,7 +367,8 @@ export class StageExecutor {
     try {
       return await this.judgedRuns.run(input, run);
     } catch (error) {
-      const reason = `${input.stage.name}: ${input.entry.persona}: ${(error as Error).message}`;
+      const agent = runAgentLabel({ persona: input.entry.persona, scope: input.scope });
+      const reason = `${input.stage.name}: ${agent}: ${(error as Error).message}`;
 
       return { result: { kind: 'error', reason }, written: undefined };
     }
@@ -401,6 +404,11 @@ export class StageExecutor {
     }
 
     const touched = await this.scopes.touchedBy(record.state);
+    const unreviewed = unreviewedScopeError(this.deps.config.workflow, touched.scopes);
+    if (unreviewed !== undefined) {
+      throw unreviewed;
+    }
+
     const folders = touched.scopes.map(scope => scope.folder);
     if (!isDeepStrictEqual(folders, record.state.scopes ?? [])) {
       record.update(task => withScopes(task, folders));
@@ -449,9 +457,10 @@ export class StageExecutor {
   /**
    * After a reply, the personas of the latest round run until the stage reaches its gate again, whatever the task's size;
    * only the run that delivers the reply resumes their sessions. Any other round, and a reply when none of those personas
-   * is still in the workflow, starts the entries that fit the size afresh.
+   * is still in the workflow, starts the entries that fit the size afresh, then a run of each entry with perScope for
+   * each touched scope with review notes.
    */
-  private roundEntries(stage: PersonaGroupStage, { record, revising }: StageRun): RoundEntry[] {
+  private roundEntries(stage: PersonaGroupStage, { record, revising, touched }: StageRun): RoundEntry[] {
     const { state } = record;
     const now = this.deps.env.now();
     const replied = state.repliedStage === stage.name ? latestRound(state.runs, stage.name) : [];
@@ -473,9 +482,18 @@ export class StageExecutor {
       ];
     });
 
-    return repliedEntries.length > 0
-      ? repliedEntries
-      : stage.personas.filter(entry => stageFitsSize(entry, state)).map(entry => ({ entry }));
+    if (repliedEntries.length > 0) {
+      return repliedEntries;
+    }
+
+    const picked = stage.personas.filter(entry => stageFitsSize(entry, state));
+    const reviewed = touched.scopes.filter(scope => scope.review !== undefined);
+    const scoped = picked.filter(entry => entry.perScope !== undefined);
+
+    return [
+      ...picked.map(entry => ({ entry })),
+      ...scoped.flatMap(entry => reviewed.map(scope => ({ entry, scope: scope.folder }))),
+    ];
   }
 
   private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {

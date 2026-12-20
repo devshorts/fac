@@ -22,6 +22,7 @@ const IF_NEEDED_STAGES: ReadonlySet<string> = new Set(['plan', 'synthesize', 'de
 /** Task-folder files a stage's persona declares in `writes`, with the content each scripted run writes. */
 const STAGE_FILES: Partial<Record<string, Record<string, string>>> = {
   structure: { 'structure.md': '# Structure review\n## Findings\nNone.' },
+  review: { 'review.md': '# Review\n## Findings\nNone.' },
 };
 
 export interface SizedRunsSpec {
@@ -50,7 +51,7 @@ function stageText(stage: SizedPersonaStage, spec: SizedRunsSpec): string {
   return `${stage} done.`;
 }
 
-/** A 13-stage workflow with stage-level sizes, gates and a skipUnless; its personas write nothing but structure.md. */
+/** A 13-stage workflow with stage-level sizes, gates and a skipUnless; its personas write nothing but structure.md and review.md. */
 export const SizedWorkflow = {
   STAGES: [
     'intake',

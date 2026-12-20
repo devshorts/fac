@@ -51,6 +51,19 @@ describe('RunRecordSchema', () => {
 
     expect(RunRecordSchema.parse(run)).toEqual(run);
   });
+
+  it('parses the scope of a scope run', () => {
+    const run = {
+      runId: 'r1',
+      stage: 'review',
+      kind: 'persona',
+      persona: 'reviewer',
+      scope: 'a/b',
+      startedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    expect(RunRecordSchema.parse(run)).toEqual(run);
+  });
 });
 
 describe('TaskStateSchema', () => {

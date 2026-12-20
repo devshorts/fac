@@ -3,6 +3,7 @@ import type { TaskView } from '../engine/tasks/view/task-view.js';
 import type { RunRecord } from '../tasks/task-state.js';
 
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';
+import { runAgentLabel } from '../tasks/run-agent.js';
 import { runWallMs } from './task-stats.js';
 
 /** stopped: the run ended without a result, or its driver died and left it open. */
@@ -86,8 +87,8 @@ function runState(run: RunRecord, earlier: readonly TimedRun[], { view, config }
   }
 
   const followed = earlier.findLast(
-    ({ run: { stage, persona, sessionId } }) =>
-      stage === run.stage && persona === run.persona && sessionId === run.sessionId
+    ({ run: other }) =>
+      other.stage === run.stage && runAgentLabel(other) === runAgentLabel(run) && other.sessionId === run.sessionId
   );
 
   return followed !== undefined && keepsResultOf(run, followed.run) ? followed.state : ownState(run, config.personas);

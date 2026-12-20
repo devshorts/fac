@@ -7,6 +7,8 @@ export const WARM_SESSION_MAX_AGE_MS = 5 * 60_000;
 
 export interface StageSession {
   persona: string;
+  /** Folder of the scope the run reviews; absent for every other run. */
+  scope?: string;
   sessionId: string;
   /** The round of the run; absent unless the stage has several personas. */
   round?: number;
@@ -44,6 +46,7 @@ export function lastStageSession(runs: readonly RunRecord[], stage: string): Sta
 
   return {
     persona: run.persona,
+    ...(run.scope === undefined ? {} : { scope: run.scope }),
     sessionId: run.sessionId,
     round: run.round,
     ...(run.endedAt === undefined ? {} : { endedAt: run.endedAt }),
@@ -55,10 +58,18 @@ export function lastStageSession(runs: readonly RunRecord[], stage: string): Sta
  * falls back to its most recent run that has a session.
  */
 export function stageSessions(runs: readonly RunRecord[], stage: string): StageSession[] {
-  const current = latestRound(runs, stage).flatMap(({ persona, sessionId, round, endedAt }) =>
+  const current = latestRound(runs, stage).flatMap(({ persona, scope, sessionId, round, endedAt }) =>
     persona === undefined || sessionId === undefined
       ? []
-      : [{ persona, sessionId, round, ...(endedAt === undefined ? {} : { endedAt }) }]
+      : [
+          {
+            persona,
+            ...(scope === undefined ? {} : { scope }),
+            sessionId,
+            round,
+            ...(endedAt === undefined ? {} : { endedAt }),
+          },
+        ]
   );
 
   if (current.length > 0) {

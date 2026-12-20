@@ -85,6 +85,24 @@ describe('buildPrompt firstMessage', () => {
       ],
     },
     {
+      name: 'a scope review with the notes, the folder and the files it leaves out',
+      input: promptInput({
+        scopeReview: { folder: 'a/b', notes: '- Use integer cents.\n', leftOut: ['pr-description.md'] },
+      }),
+      contains: [
+        '## Scope review\n\nYou review the folder a/b for this task. Its owners ask you to apply these notes:',
+        '\n\n- Use integer cents.\n\n',
+        'Judge only the changes under a/b/. Do not write pr-description.md.\n',
+        'Name any other task-folder file you write like notes.a+b.md.',
+      ],
+    },
+    {
+      name: 'a scope review that leaves out no file',
+      input: promptInput({ scopeReview: { folder: 'a', notes: 'Check it.', leftOut: [] } }),
+      contains: ['Judge only the changes under a/.\n'],
+      excludes: ['Do not write'],
+    },
+    {
       name: 'size from a signal',
       input: promptInput({ task: EngineFixtures.task({ size: { value: 'medium', source: 'signal' } }) }),
       contains: ['- Size: medium\n'],

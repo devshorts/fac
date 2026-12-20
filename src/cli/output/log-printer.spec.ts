@@ -102,6 +102,24 @@ describe('LogPrinter', () => {
     expect(context.outLines).toEqual(['== build (persona builder) run r4, model sonnet (low)']);
   });
 
+  it('names the folder of a scope run', () => {
+    const run: RunRecord = {
+      runId: 'r5',
+      stage: 'review',
+      kind: 'persona',
+      persona: 'reviewer',
+      scope: 'a/b',
+      startedAt: '2026-01-01T10:00:00.000Z',
+    };
+
+    const app = new FakeFactoryApp(new FactoryPaths(root), [taskView('T-001', { status: 'done', runs: [run] })]);
+    const context = new CapturingCliContext(app);
+
+    new LogPrinter(app, 'T-001', { io: context.io, raw: false }).printLatest();
+
+    expect(context.outLines).toEqual(['== review (persona reviewer for a/b) run r5, model default']);
+  });
+
   it('follows past a skipped run without reprinting it', async () => {
     const views = [taskView('T-001', { status: 'running', runs: [SKIPPED_RUN] })];
     const app = new FakeFactoryApp(new FactoryPaths(root), views);

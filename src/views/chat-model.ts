@@ -1,6 +1,8 @@
 import type { AgentChatItem } from '../runners/runner.js';
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
 
+import { runAgentLabel } from '../tasks/run-agent.js';
+
 /** What the agent said during one run, parsed from its log. */
 export interface RunChat {
   readonly run: RunRecord;
@@ -33,7 +35,7 @@ export type ChatEntry =
     };
 
 function speakerOf(run: RunRecord): string {
-  return run.persona ?? run.stage;
+  return runAgentLabel(run) ?? run.stage;
 }
 
 /** The last text item of the last run; undefined when that run said nothing. */

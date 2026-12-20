@@ -22,7 +22,7 @@ export function personaPrompt(
   {
     scopes = [],
     ...input
-  }: Pick<PromptInput, 'env' | 'feedback' | 'gateFile' | 'persona' | 'sizeCap' | 'stage' | 'task'> & {
+  }: Pick<PromptInput, 'env' | 'feedback' | 'gateFile' | 'persona' | 'scopeReview' | 'sizeCap' | 'stage' | 'task'> & {
     /** Their docs follow the repo's own, in this order. */
     scopes?: readonly Scope[];
   }

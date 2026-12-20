@@ -235,6 +235,15 @@ export interface PromptInput {
   feedback?: string;
   /** Absent for a task without a parent. */
   family?: TaskFamily;
+  /** Present on a scope run: renders the "Scope review" section of the first message. */
+  scopeReview?: ScopeReview;
+}
+
+export interface ScopeReview {
+  folder: string;
+  notes: string;
+  /** Persona writes the run must not write. */
+  leftOut: readonly string[];
 }
 
 export interface BuiltPrompt {

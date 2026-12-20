@@ -177,6 +177,24 @@ describe('StageTimesCard rows', () => {
     expect(card.row('plate').firstElementChild?.className).toBe('stage-name stage-future');
   });
 
+  it('lists a scope run of a persona apart from its root run', () => {
+    const card = TimesCard.render(
+      {
+        status: 'running',
+        stage: 'taste',
+        runs: [
+          run({ stage: 'cook', persona: 'chef', from: 0, to: 60 }),
+          tasted('salt', [60, 70]),
+          tasted('salt', [60, 80], { scope: 'a/b', verdict: 'fail' }),
+        ],
+      },
+      90
+    );
+
+    expect(card.cells('salt')).toEqual(['salt', '10s', '', '', 'passed']);
+    expect(card.cells('salt for a/b')).toEqual(['salt for a/b', '20s', '', '', 'failed']);
+  });
+
   it('lists the agents of a done stage', () => {
     const card = TimesCard.render(
       {
@@ -280,6 +298,19 @@ describe('StageTimesCard tooltips', () => {
       'Why it ran: sent back by taste: heat verdict FAIL',
       'Note: Started a new session',
     ]);
+  });
+
+  it('names the scope of a scope run', async () => {
+    const card = TimesCard.render(
+      {
+        status: 'running',
+        stage: 'taste',
+        runs: [run({ stage: 'cook', persona: 'chef', scope: 'a/b', from: 0, to: 60 })],
+      },
+      90
+    );
+
+    expect(await card.tooltipOf('cook run 1, passed')).toContain('chef for a/b');
   });
 
   it('names the escalation step of a send-back', async () => {

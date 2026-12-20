@@ -5,6 +5,7 @@ import type { RunExplanations } from '../../src/views/run-explanations.js';
 import type { StageAgentTiming, StageTimeline, StageTiming } from '../../src/views/stage-timeline.js';
 import type { Tone } from './task-row-view.js';
 
+import { runAgentLabel } from '../../src/tasks/run-agent.js';
 import { formatDuration } from '../../src/views/duration-label.js';
 import {
   agentSegments,
@@ -165,7 +166,7 @@ function AgentRow({ agent, longestMs }: { agent: StageAgentTiming; longestMs: nu
   return (
     <div className="stage-row" role="row">
       <span role="cell" className="stage-name stage-agent persona">
-        {agent.persona}
+        {runAgentLabel(agent)}
       </span>
       <TimeCell wallMs={agent.wallMs} tone="" />
       <span role="cell" className="stage-cost" />
@@ -193,7 +194,7 @@ function StageRows({ stage, tone, longestMs, records }: StageRowProps) {
         </div>
       )}
       {stage.agents.map(agent => (
-        <AgentRow key={agent.persona} agent={agent} longestMs={longestMs} />
+        <AgentRow key={runAgentLabel(agent)} agent={agent} longestMs={longestMs} />
       ))}
     </>
   );

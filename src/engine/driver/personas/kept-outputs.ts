@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 import type { RunDelivery, RunRecord } from '../../../tasks/task-state.js';
 
+import { runAgentLabel } from '../../../tasks/run-agent.js';
+
 /** Content of a task file; undefined when it does not exist. */
 type ReadFile = (name: string) => string | undefined;
 
@@ -30,10 +32,11 @@ export function deliveryOf(
  */
 export function repeatedDelivery(
   runs: readonly RunRecord[],
-  next: { stage: string; persona: string; feedback: string | undefined }
+  next: { stage: string; persona: string; scope?: string; feedback: string | undefined }
 ): RunDelivery | undefined {
   const sinceOtherStage = runs.slice(runs.findLastIndex(run => run.stage !== next.stage) + 1);
-  const own = sinceOtherStage.filter(run => run.kind === 'persona' && run.persona === next.persona);
+  const agent = runAgentLabel(next);
+  const own = sinceOtherStage.filter(run => run.kind === 'persona' && runAgentLabel(run) === agent);
   const latest = own.findLast(run => run.delivery !== undefined || run.newInput !== undefined);
   const delivery = latest?.delivery;
 

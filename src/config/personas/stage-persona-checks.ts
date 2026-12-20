@@ -42,7 +42,24 @@ export function stagePersonaProblems(stage: Stage, loaded: LoadedPersonas): Stag
     ...problems,
     ...fullPermissionProblems(stage, loaded.personas),
     ...sharedFileProblems(stage, loaded.personas),
+    ...perScopeWriteProblems(stage, loaded.personas),
   ];
+}
+
+function perScopeWriteProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
+  return stage.personas.flatMap((entry, index) => {
+    const persona = personaForStage(personas, entry);
+    if (persona === undefined || entry.perScope === undefined) {
+      return [];
+    }
+
+    return entry.perScope.writes
+      .filter(file => !persona.writes.includes(file))
+      .map(file => ({
+        path: `personas.${index}.perScope.writes`,
+        message: `persona "${entry.persona}" does not write ${file}`,
+      }));
+  });
 }
 
 function escalationProblems(stage: Stage, personas: ReadonlyMap<string, Persona>): StageProblem[] {

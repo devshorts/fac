@@ -79,6 +79,17 @@ describe('explainRuns outcomes', () => {
     expect(runs['plate-80']).toMatchObject({ outcome: 'failed', reason: 'blocked: no plates' });
   });
 
+  it('gives the failure of a scope run to that run alone', () => {
+    const explainedRuns = explained({
+      stage: 'taste',
+      runs: [tasted('salt', [0, 10]), tasted('salt', [0, 20], { scope: 'a/b', runId: 'scoped' })],
+      lastFailure: { stage: 'taste', reason: 'salt for a/b did not write salt.a+b.md', context: '' },
+    });
+
+    expect(explainedRuns.scoped).toMatchObject({ outcome: 'failed', reason: 'did not write salt.a+b.md' });
+    expect(explainedRuns['taste-salt-0']?.outcome).toBe('passed');
+  });
+
   it('counts an agent that blocked the task or left out a file as failed', () => {
     const blocked = explained({ runs: [cooked(0, 10)], blocked: { 'cook-chef-0': 'no salt left' } });
 

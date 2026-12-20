@@ -6,12 +6,15 @@ import { EngineFixtures } from '../../testing/engine-fixtures.js';
 import { SCOPE_FOLDERS, SCOPE_HOOKS, ScopeFixture } from '../../testing/scope-fixture.js';
 import { TempRepo } from '../../testing/temp-repo.js';
 import { FactoryConfigError } from '../loader.js';
+import { WorkflowSchema } from '../schema.js';
 import {
   assertScopeStepsDeclared,
   CONTEXT_FILE_MAX_BYTES,
   loadScope,
+  type Scope,
   scopeStepConfigIssues,
   type ScopeStepRules,
+  unreviewedScopeError,
 } from './scope-file.js';
 
 const FOLDER = SCOPE_FOLDERS.inner;
@@ -75,6 +78,18 @@ describe('loadScope', () => {
     expect(loadScope(repo.root, FOLDER, RULES)).toEqual({ folder: FOLDER, checks: [], contextDocs: [], steps: [] });
   });
 
+  it('reads the review notes', () => {
+    const repo = repoWith(ScopeFixture.files(FOLDER, { review: '- Amounts use integer cents.\n' }));
+
+    expect(loadScope(repo.root, FOLDER, RULES).review).toBe('- Amounts use integer cents.');
+  });
+
+  it.each(['""', '"   "'])('rejects review notes %s', notes => {
+    const error = loadError(ScopeFixture.rawFile(FOLDER, `review: ${notes}\n`));
+
+    expect(error.issues).toMatchObject([{ file: FILE, path: 'review' }]);
+  });
+
   it('loads command and persona steps', () => {
     const steps = [
       { hook: early, run: 'make contract' },
@@ -123,7 +138,7 @@ describe('loadScope', () => {
     expect(error.issues.map(issue => issue.path)).toEqual(['steps.0', 'steps.1']);
   });
 
-  it.each(['personas', 'gate', 'stages', 'hooks', 'maxParallel', 'merge', 'deploy', 'review', 'chekcs'])(
+  it.each(['personas', 'gate', 'stages', 'hooks', 'maxParallel', 'merge', 'deploy', 'chekcs'])(
     'rejects %s and names the file',
     key => {
       const error = loadError(ScopeFixture.rawFile(FOLDER, `${key}: x\n`));
@@ -257,5 +272,37 @@ describe('assertScopeStepsDeclared', () => {
         'Invalid scope steps'
       )
     );
+  });
+});
+
+describe('unreviewedScopeError', () => {
+  const review = { name: 'review', description: 'Review' };
+  const reviewed: Scope = { folder: FOLDER, checks: [], contextDocs: [], steps: [], review: 'Check the cents.' };
+  const plain: Scope = { folder: SCOPE_FOLDERS.unrelated, checks: [], contextDocs: [], steps: [] };
+
+  it('names the scope file and perScope when no entry has perScope', () => {
+    const workflow = WorkflowSchema.parse({ stages: [{ ...review, personas: [{ persona: 'critic' }] }] });
+
+    const error = unreviewedScopeError(workflow, [plain, reviewed]);
+
+    expect(error?.files).toEqual([FILE]);
+
+    expect(error?.issues).toEqual([
+      {
+        file: FILE,
+        path: 'review',
+        message:
+          'review needs a persona entry with perScope in factory.yaml; add perScope: { writes: [review.md] } to the reviewer',
+      },
+    ]);
+  });
+
+  it('finds nothing when an entry has perScope or no scope has review notes', () => {
+    const perScope = { persona: 'critic', perScope: { writes: ['review.md'] } };
+    const workflow = WorkflowSchema.parse({ stages: [{ ...review, personas: [perScope] }] });
+    const without = WorkflowSchema.parse({ stages: [{ ...review, personas: [{ persona: 'critic' }] }] });
+
+    expect(unreviewedScopeError(workflow, [reviewed])).toBeUndefined();
+    expect(unreviewedScopeError(without, [plain])).toBeUndefined();
   });
 });

@@ -322,6 +322,7 @@ stages:
       - persona: structure-reviewer
         sizes: [medium, large]
       - persona: reviewer
+        perScope: { writes: [review.md] }
     onFail: build
     maxLoops: 1
 
@@ -683,7 +684,7 @@ stages:
         echo "not every part of this task was queued; the briefs are in $FAC_TASK_DIR" >&2
       fi
       followups="$FAC_TASK_DIR/merged-followups.md"
-      for findings in "$FAC_TASK_DIR/structure-followups.md" "$FAC_TASK_DIR/followups.md"; do
+      for findings in "$FAC_TASK_DIR/structure-followups.md" "$FAC_TASK_DIR/followups.md" "$FAC_TASK_DIR"/followups.*.md; do
         if grep -q '[^[:space:]]' "$findings" 2>/dev/null; then
           cat "$findings" && echo
         fi

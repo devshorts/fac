@@ -19,6 +19,7 @@ import { stageFitsSize } from '../engine/workflow/stage-skip.js';
 import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
 import { latestRuns } from '../tasks/latest-round.js';
+import { runAgentLabel } from '../tasks/run-agent.js';
 import { NEVER_DONE_STATUSES, noChangesNote } from '../tasks/task-state.js';
 import { brainstormNote, brainstormSuffix } from './brainstorm-text.js';
 import { formatDuration } from './duration-label.js';
@@ -125,7 +126,7 @@ export function workingPersonas(view: WorkingView): string[] {
 
   return latestRuns(view.task.runs)
     .filter(run => isLiveRun(run, view))
-    .flatMap(run => run.persona ?? []);
+    .flatMap(run => runAgentLabel(run) ?? []);
 }
 
 /** "salt, heat working"; undefined when nobody works. */

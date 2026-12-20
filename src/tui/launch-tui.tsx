@@ -9,7 +9,6 @@ import type { DashboardHost } from '../web/web-dashboard.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { EditMode } from './line-editor.js';
 
-import { onStopSignal } from '../process/stop-signals.js';
 import { App } from './app.js';
 import { TAB_BAR_ROWS } from './control/control-pane.js';
 import { type ControlCommand, ControlSession } from './control/control-session.js';
@@ -21,6 +20,7 @@ import { LayoutStore } from './layout/layout-store.js';
 import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 import { withTuiDashboard } from './tui-dashboard.js';
 import { FileUiPreferences } from './ui-preferences.js';
+import { waitForExitOrStop } from './wait-for-exit-or-stop.js';
 
 const DEFAULT_COLUMNS = 80;
 const DEFAULT_ROWS = 24;
@@ -83,7 +83,6 @@ async function renderTui(
     session.hangUpNow();
   });
 
-  let offSignals = (): void => undefined;
   try {
     const instance = render(
       <TuiTabs session={session} keyBindings={options.keyBindings}>
@@ -107,14 +106,8 @@ async function renderTui(
       { alternateScreen: true, exitOnCtrlC: false }
     );
 
-    // Our own listener also keeps Ink's signal-exit from re-raising the signal before the dashboard closes.
-    offSignals = onStopSignal(() => {
-      instance.unmount();
-    });
-
-    await instance.waitUntilExit();
+    await waitForExitOrStop(instance);
   } finally {
-    offSignals();
     mouse.setEnabled(false);
     unregister();
     await session.dispose();

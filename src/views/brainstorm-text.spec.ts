@@ -4,7 +4,7 @@ import type { Brainstorm, TaskState } from '../tasks/task-state.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { agentRun } from '../testing/fake-factory-app.js';
-import { brainstormMessage, brainstormNote } from './brainstorm-text.js';
+import { brainstormIsOn, brainstormMessage, brainstormNote } from './brainstorm-text.js';
 
 const STARTED = { stage: 'cook', startedAt: '2026-01-01T00:00:00.000Z' };
 const SESSION_RUN = { ...agentRun('r1', { ...STARTED, persona: 'chef' }), sessionId: 'session-1' };
@@ -16,6 +16,17 @@ function started(patch: Partial<TaskState>): TaskState {
 function held(next: NonNullable<Brainstorm['held']>['next'], patch: Partial<TaskState> = {}): TaskState {
   return started({ status: 'brainstorming', brainstorm: { held: { next, talked: false } }, ...patch });
 }
+
+describe('brainstormIsOn', () => {
+  it.each<{ name: string; task: TaskState; on: boolean }>([
+    { name: 'off', task: started({ status: 'running' }), on: false },
+    { name: 'pending', task: started({ status: 'running', brainstorm: {} }), on: true },
+    { name: 'held', task: held('gate'), on: true },
+    { name: 'held before the engine records the mode', task: started({ status: 'brainstorming' }), on: true },
+  ])('is $on for a task that is $name', ({ task, on }) => {
+    expect(brainstormIsOn(task)).toBe(on);
+  });
+});
 
 describe('brainstormMessage', () => {
   it.each<{ name: string; task: TaskState; text: string }>([

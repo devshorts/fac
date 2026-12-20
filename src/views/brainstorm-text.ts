@@ -12,9 +12,14 @@ const AFTER_HOLD: Readonly<Record<HoldNext, string>> = {
   run: 'It goes on with its current stage.',
 };
 
+/** True for a task that will hold later and for a held one, even before the engine records the mode on it. */
+export function brainstormIsOn(task: Pick<TaskState, 'brainstorm' | 'status'>): boolean {
+  return task.brainstorm !== undefined || task.status === 'brainstorming';
+}
+
 /** " (brainstorm)" after the status of a task that will hold later; '' for every other task. */
 export function brainstormSuffix(task: Pick<TaskState, 'brainstorm' | 'status'>): string {
-  return task.brainstorm !== undefined && task.status !== 'brainstorming' ? ' (brainstorm)' : '';
+  return brainstormIsOn(task) && task.status !== 'brainstorming' ? ' (brainstorm)' : '';
 }
 
 /** Confirms that a task that has not started will hold. */

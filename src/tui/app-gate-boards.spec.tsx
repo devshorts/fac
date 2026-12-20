@@ -83,6 +83,16 @@ describe('the boards of a gate on the dashboard', () => {
     expect(screen.h.frame()).toContain('Board states');
   });
 
+  it("leaves the boards out of the task view's Links card once the gate is approved", async () => {
+    const screen = await GateScreen.open(GateFixture.boardsGate('plan'), { task: { status: 'running' } });
+
+    await screen.h.press(KEYS.enter);
+
+    expect(screen.h.activeTab()).toBe('Overview');
+    expect(screen.h.frame()).toContain('branch  factory/T-001');
+    expect(screen.h.frame()).not.toContain('Board ');
+  });
+
   it('uses the live web server', async () => {
     const screen = await GateScreen.open(GateFixture.boardsGate('plan'), {
       appProps: { dashboardUrl: () => WEB_URL },

@@ -661,7 +661,6 @@ const CONTEXT_ROWS: readonly CoreBinding[] = [
   },
 ];
 
-/** m is listed after the rows of both panes it works in, so the Files footer orders esc after it by hand. */
 const TIMING_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-up',
@@ -696,6 +695,7 @@ const TIMING_ROWS: readonly CoreBinding[] = [
   },
 ];
 
+/** m is listed after the rows of both panes it works in, so the Files footer orders esc after it by hand. */
 const FILES_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-up',

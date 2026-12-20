@@ -10,6 +10,7 @@ import { readFixture } from '../../runners/testing/run-request-factory.js';
 import { BriefFixture } from '../../testing/brief-fixture.js';
 import { EngineFixtures } from '../../testing/engine-fixtures.js';
 import { agentRun, FakeFactoryApp, taskView } from '../../testing/fake-factory-app.js';
+import { requiredValue } from '../../testing/required-value.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { RunChatCache } from '../../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
@@ -192,5 +193,35 @@ describe('the log tail of a claude run', () => {
     ]);
 
     expect(lines).toEqual(['tool: Bash late (1.0s)']);
+  });
+});
+
+describe('the log tail of a command run', () => {
+  it('leads each timed line with its UTC clock time', () => {
+    const f = new BriefFixture();
+    const { id } = f.queued();
+
+    const run = EngineFixtures.run({
+      kind: 'command',
+      stage: 'sketch',
+      runId: 'r1',
+      startedAt: '2026-12-17T21:09:00.000Z',
+    });
+
+    f.save(id, { runs: [run] });
+    const file = path.join(f.h.app.paths.taskDir(id), requiredValue(run.logPath, 'logPath'));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+
+    const lines = [
+      { stream: 'stdout', text: 'installing', at: '2026-12-17T21:09:05.123Z' },
+      { stream: 'stderr', text: 'warning: peer dependency', at: '2026-12-17T21:09:07.000Z' },
+      { stream: 'stdout', text: 'done' },
+    ];
+
+    fs.writeFileSync(file, lines.map(line => `${JSON.stringify(line)}\n`).join(''));
+
+    const { logLines } = readTaskDetail(f.h.app, f.h.app.getTask(id));
+
+    expect(logLines).toEqual(['21:09:05 installing', '21:09:07 stderr: warning: peer dependency', 'done']);
   });
 });

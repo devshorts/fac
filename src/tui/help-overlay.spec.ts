@@ -306,7 +306,7 @@ describe('helpLines', () => {
     const keyLine = text.indexOf('esc/enter/up/down/left/right');
 
     expect(text[keyLine + 1]).toBe(
-      `${descriptionIndent(text)}After a reload took the keys from a task: use the list keys again`
+      `${descriptionIndent(text)}Task left the list, takes no messages or left the gate: use list keys`
     );
   });
 

@@ -42,6 +42,8 @@ export interface GhStubOptions {
   stackMergeResult?: 'merged' | 'failed' | 'enqueued';
 }
 
+type AllChecksAnswer = 'error' | 'pending';
+
 /** While this file sits next to the stub, `pr merge` exits 1. */
 const MERGE_FAILS_FILE = 'merge-fails';
 
@@ -63,6 +65,9 @@ const REQUIRED_CHECKS_EXIT_FILE = 'required-checks-exit';
 
 /** Holds how many more `pr checks` calls report a pending check. */
 const PENDING_CHECKS_FILE = 'pending-checks';
+
+/** One `pending` or `error` per later `pr checks` call without --required, answered before its usual answer. */
+const ALL_CHECKS_ANSWERS_FILE = 'all-checks-answers';
 
 /** Holds how many more `pr checks` calls without --required report no checks. */
 const NO_CHECKS_FILE = 'no-checks';
@@ -113,9 +118,11 @@ const SQUASH_MERGE = `
     git push -q origin "$commit:refs/heads/main" || exit 1`;
 
 const PR_CHECKS = {
+  error: 'echo "HTTP 502: Bad Gateway" >&2; exit 1',
   fail: "printf 'unit\\tfail\\t3m\\thttps://example.invalid/run/1\\n'; exit 1",
   none: 'echo "no checks reported on the \'$3\' branch" >&2; exit 1',
   pass: "printf 'ci\\tpass\\t3m\\thttps://example.invalid/run/1\\n'",
+  pending: "printf 'unit\\tpending\\t0\\t\\n'; exit 8",
 };
 
 function stubScript(options: GhStubOptions): string {
@@ -180,6 +187,15 @@ case "$1 $2" in
         exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}")"
         ;;
     esac
+    if [ -s "$dir/${ALL_CHECKS_ANSWERS_FILE}" ]; then
+      answer="$(head -n 1 "$dir/${ALL_CHECKS_ANSWERS_FILE}")"
+      tail -n +2 "$dir/${ALL_CHECKS_ANSWERS_FILE}" > "$dir/${ALL_CHECKS_ANSWERS_FILE}.next"
+      mv "$dir/${ALL_CHECKS_ANSWERS_FILE}.next" "$dir/${ALL_CHECKS_ANSWERS_FILE}"
+      case "$answer" in
+        pending) ${PR_CHECKS.pending} ;;
+        error) ${PR_CHECKS.error} ;;
+      esac
+    fi
     empty="$(cat "$dir/${NO_CHECKS_FILE}" 2>/dev/null || echo 0)"
     if [ "$empty" -gt 0 ]; then
       echo $((empty - 1)) > "$dir/${NO_CHECKS_FILE}"
@@ -226,6 +242,14 @@ export class GhStub extends RecordingProgramStub {
     stub.update(options);
 
     return stub;
+  }
+
+  /**
+   * Answers the next `pr checks` calls without --required in turn, before their usual answer: 'pending' reports a
+   * pending check and exits 8, and 'error' prints an API error and exits 1.
+   */
+  allChecksAnswers(answers: readonly AllChecksAnswer[]): void {
+    fs.writeFileSync(path.join(this.binDir, ALL_CHECKS_ANSWERS_FILE), `${answers.join('\n')}\n`);
   }
 
   /** Answers successive `pr view --json state,mergeable` calls with these lines; the last one repeats. */

@@ -355,6 +355,20 @@ describe('StackRefresher and the published branch', () => {
     expect(stacked.h.taskFile(kept.id, 'driver.log')).toContain('no pushes today');
     expectNoRebaseInProgress(stacked);
   });
+
+  it('leaves a cleared branchMoved cleared when the move fails again', async () => {
+    const stacked = await StackedTasks.create();
+    await stacked.buildAbove();
+    stacked.squashMergeBelow();
+    new BrokenGitSetup(stacked.h.repo).rejectHook('pre-push', 'no pushes today');
+    await stacked.nextStage(stacked.above.id);
+    stacked.forgetAboveMoved();
+
+    const kept = await stacked.nextStage(stacked.above.id);
+
+    expect(kept.stack?.landed).toBe(true);
+    expect(kept).not.toHaveProperty('branchMoved');
+  });
 });
 
 describe('StackRefresher after GitHub rebased the branch', () => {

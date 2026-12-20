@@ -521,7 +521,13 @@ stages:
             checks="$(gh pr checks "$FAC_BRANCH" --required 2>&1)" || checks_status=$?
             if lists_checks "$checks"; then return; fi
             case "$checks" in
-              *"no required checks reported"* | *"no checks reported"*) break ;;
+              *"no required checks reported"* | *"no checks reported"*)
+                required=''
+                checks_status=0
+                checks="$(gh pr checks "$FAC_BRANCH" 2>&1)" || checks_status=$?
+                if lists_checks "$checks"; then return; fi
+                case "$checks" in *"no checks reported"*) return ;; esac
+                ;;
             esac
             [ "$checks_status" -ne 8 ] || return
             polls_failed=$((polls_failed + 1))
@@ -532,9 +538,6 @@ stages:
             fi
             sleep 15
           done
-          required=''
-          checks_status=0
-          checks="$(gh pr checks "$FAC_BRANCH" 2>&1)" || checks_status=$?
         }
         # Waits for the checks of a head that fac moved: GitHub lists none for some seconds, and none at all when the
         # head conflicts with its base, which check_combination reports.

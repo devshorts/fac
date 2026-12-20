@@ -1041,6 +1041,34 @@ describe('shipped merge stage and required checks', () => {
     expect(allChecksCalls()).toBe(0);
     expect(mergeCalls()).toEqual([]);
   });
+
+  it('does not take an API error for the end of pending checks when none are required', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'fail' });
+    stage.gh.allChecksAnswers(['pending', 'error']);
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain(`a check of ${BRANCH} failed`);
+    expect(allChecksCalls()).toBe(3);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('stops after eight API errors in a row when no checks are required', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.allChecksAnswers(Array.from({ length: 8 }, () => 'error' as const));
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain(`gh pr checks failed for ${BRANCH} eight times in a row`);
+    expect(allChecksCalls()).toBe(8);
+    expect(mergeCalls()).toEqual([]);
+  });
 });
 
 describe('shipped merge stage when the base branch moves', () => {

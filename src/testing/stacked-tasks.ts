@@ -20,6 +20,7 @@ const WORKFLOW: WorkflowInput = {
       publishesBranch: true,
     },
     { name: 'land', description: 'Record the base', run: RECORD_BASE, gate: 'human' },
+    { name: 'finish', description: 'Record the base', run: RECORD_BASE, gate: 'human' },
   ],
 };
 
@@ -71,6 +72,12 @@ export class StackedTasks {
     this.h.commitInWorktree(this.above, work);
     await this.nextStage(this.aboveId);
     this.forgetAboveMoved();
+  }
+
+  /** Drops branchMoved from the task above, as a pass of a stage with an agent does; WORKFLOW has no such stage. */
+  forgetAboveMoved(): void {
+    const { branchMoved: _moved, ...task } = this.above;
+    this.h.store.save(task);
   }
 
   /** The base the task's last recording stage saw. */
@@ -152,11 +159,5 @@ export class StackedTasks {
   /** Subjects of the commits of the task above since `base`, newest first. */
   subjectsAbove(base: string): string[] {
     return this.h.worktreeGit(this.above, 'log', '--format=%s', `${base}..HEAD`).split('\n');
-  }
-
-  /** Drops branchMoved from the task above, as a pass of a stage with an agent does; WORKFLOW has no such stage. */
-  private forgetAboveMoved(): void {
-    const { branchMoved: _moved, ...task } = this.above;
-    this.h.store.save(task);
   }
 }

@@ -86,6 +86,22 @@ describe('ClaudeToolCalls', () => {
 
     expect(block === undefined ? undefined : callIndexes.get(block)).toBe(0);
   });
+
+  it('gives a tool_use without an id a call that stays untimed', () => {
+    const parser = new ClaudeToolCalls();
+
+    const noId = JSON.stringify({
+      fac_ts: 1000,
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ls' } }] },
+    });
+
+    const { started } = parser.add(noId);
+    parser.add(claudeToolResult('toolu_a', 2000));
+
+    expect(started).toEqual([0]);
+    expect(parser.calls()).toEqual([{ line: 0, summary: 'Bash ls', durationMs: undefined }]);
+  });
 });
 
 describe('AgyToolCalls', () => {

@@ -13,6 +13,18 @@ function parse(parser: ChatLogParser, lines: readonly string[]) {
   return parser.items();
 }
 
+function claudeAssistant(atMs: number, content: readonly object[]): string {
+  return JSON.stringify({ fac_ts: atMs, type: 'assistant', message: { content } });
+}
+
+function claudeResult(id: string, atMs: number): string {
+  return JSON.stringify({
+    fac_ts: atMs,
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] },
+  });
+}
+
 describe('ClaudeChatParser', () => {
   it('keeps assistant text and tool calls in order and drops thinking, tool output and results', () => {
     expect(parse(new ClaudeChatParser(), readFixture('claude-turn.ndjson'))).toEqual([
@@ -61,6 +73,38 @@ describe('ClaudeChatParser', () => {
 
     expect(before.find(item => item.text === 'Bash pnpm test')?.durationMs).toBeUndefined();
     expect(after.find(item => item.text === 'Bash pnpm test')?.durationMs).toBe(2400);
+  });
+
+  it('gives each tool_use of a mixed assistant line its own duration', () => {
+    const line = claudeAssistant(1000, [
+      { type: 'text', text: 'First a listing.' },
+      { type: 'tool_use', id: 'toolu_a', name: 'Bash', input: { command: 'ls' } },
+      { type: 'text', text: 'Then a read.' },
+      { type: 'tool_use', id: 'toolu_b', name: 'Read', input: { file_path: 'src/app.ts' } },
+    ]);
+
+    const items = parse(new ClaudeChatParser(), [line, claudeResult('toolu_b', 1500), claudeResult('toolu_a', 3000)]);
+
+    expect(items).toEqual([
+      { kind: 'text', text: 'First a listing.' },
+      { kind: 'tool', text: 'Bash ls', durationMs: 2000 },
+      { kind: 'text', text: 'Then a read.' },
+      { kind: 'tool', text: 'Read src/app.ts', durationMs: 500 },
+    ]);
+  });
+
+  it('leaves a tool_use without an id untimed and keeps the next call paired', () => {
+    const line = claudeAssistant(1000, [
+      { type: 'tool_use', name: 'Bash', input: { command: 'ls' } },
+      { type: 'tool_use', id: 'toolu_b', name: 'Read', input: { file_path: 'src/app.ts' } },
+    ]);
+
+    const items = parse(new ClaudeChatParser(), [line, claudeResult('toolu_b', 1700)]);
+
+    expect(items).toEqual([
+      { kind: 'tool', text: 'Bash ls' },
+      { kind: 'tool', text: 'Read src/app.ts', durationMs: 700 },
+    ]);
   });
 });
 

@@ -22,6 +22,7 @@ import { buildResumeMessage } from '../../prompts/prompt.js';
 import { parseBlockedReason } from '../../signals/blocked-report.js';
 import { parseSignals } from '../../signals/signals.js';
 import { withSizeSignal } from '../../signals/task-sizing.js';
+import { runFeedback } from '../../transitions/held-feedback.js';
 import { findStage, flagsReadFrom } from '../../workflow/stage-lookup.js';
 import { type LimitHit, limitNote, limitText, taskLimitHit } from '../limits/run-limits.js';
 import { runsScopeChecks } from '../stage/command-env.js';
@@ -85,7 +86,7 @@ export class JudgedPersonaRuns {
 
     const { persona, agent, scopeReview } = this.runPersona(input, run);
     const { scope } = input;
-    const feedback = run.feedback ?? record.state.pendingFeedback;
+    const feedback = run.feedback ?? runFeedback(record.state);
 
     const { files, repeated } = this.snapshot(record, {
       stage: stage.name,

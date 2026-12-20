@@ -6,7 +6,7 @@ import {
   type FixCause,
   type Gate,
   loopTarget,
-  personaEntries,
+  runsNoPersonas,
   type Stage,
   type Workflow,
 } from '../../config/schema.js';
@@ -31,7 +31,12 @@ import { joinTexts } from '../join-texts.js';
 import { resumeFromProblem, stagesBetween } from '../workflow/resume-stage.js';
 import { findStage, nextStage, requireStage, stageIndex } from '../workflow/stage-lookup.js';
 import { brainstormWrapUp, holdAfterResult, startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
-import { holdCommandStageFeedback, holdFeedback, undeliveredFeedbackNote } from './held-feedback.js';
+import {
+  holdCommandStageFeedback,
+  holdFeedback,
+  undeliveredFeedbackNote,
+  withoutRunFeedback,
+} from './held-feedback.js';
 import { remainingConflictFix, startConflictFix } from './repair/conflict-fix.js';
 import { settleLowEffortFix, startLowEffortFix } from './repair/low-effort-fix.js';
 import { riskGateFor, type TaskRisk } from './risk-gate.js';
@@ -112,7 +117,7 @@ function finishNote(task: TaskState): { note?: string } {
   return undelivered === undefined ? {} : { note: undeliveredFeedbackNote(undelivered) };
 }
 
-/** Moves to the next stage, or to done; note and pendingFeedback stay for the next stage that runs. */
+/** Moves to the next stage, or to done; note, pendingFeedback and failureFeedback stay for the next stage that runs. */
 function moveToNext(task: TaskState, workflow: Workflow): TaskState {
   const settled = settleLowEffortFix(withoutGateMarkers(task));
   const next = nextStage(workflow, task.stage);
@@ -125,7 +130,7 @@ function moveToNext(task: TaskState, workflow: Workflow): TaskState {
 }
 
 function advance(task: TaskState, workflow: Workflow): TaskState {
-  const { note: _note, pendingFeedback: _feedback, ...rest } = task;
+  const { note: _note, ...rest } = withoutRunFeedback(task);
 
   return moveToNext(rest, workflow);
 }
@@ -140,12 +145,11 @@ function approveGate(task: TaskState, workflow: Workflow): TaskState {
 /** From here on stageSkipReason skips every stage but cleanup. */
 function withNoChanges(task: TaskState, noChanges: NoChanges): TaskState {
   const {
-    pendingFeedback: _feedback,
     heldFeedback: _held,
     conflictFix: _fix,
     lastFailure: _failure,
     ...rest
-  } = withoutGateMarkers(task);
+  } = withoutRunFeedback(withoutGateMarkers(task));
 
   return { ...rest, noChanges, note: noChangesNote(noChanges) };
 }
@@ -159,7 +163,7 @@ function applyNoChanges(
 }
 
 function awaitGate(task: TaskState, notes: Omit<PassResult, 'kind' | 'needsHuman'>): TaskState {
-  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(task);
+  const rest = withoutRunFeedback(withoutGateMarkers(task));
   const note = notes.stageNote ?? `Approve or reply to continue past "${task.stage}"`;
   const withGateNote = notes.gateNote === undefined ? note : `${note}. ${notes.gateNote}`;
 
@@ -213,7 +217,7 @@ function clearPassedFailure(task: TaskState): TaskState {
 
 /** Drops branchMoved when the stage that just passed has an agent, which saw the moved branch. */
 function clearBranchMoved(task: TaskState, workflow: Workflow): TaskState {
-  if (personaEntries(requireStage(workflow, task.stage)).length === 0) {
+  if (runsNoPersonas(requireStage(workflow, task.stage))) {
     return task;
   }
   const { branchMoved: _moved, ...rest } = task;
@@ -268,7 +272,7 @@ function retryOrBlock(task: TaskState, stage: Stage, lastFailure: StageFailure):
 
   return next === undefined
     ? { ...task, lastFailure, status: 'blocked', note: lastFailure.reason }
-    : { ...withoutAnswers(next), lastFailure, pendingFeedback: lastFailure.context };
+    : { ...withoutAnswers(withoutRunFeedback(next)), lastFailure, failureFeedback: lastFailure.context };
 }
 
 /** A run error, such as a model the runner cannot serve, moves an escalating stage to its next step; otherwise the task fails. */
@@ -310,7 +314,7 @@ function loopBack(
 
   const settled = settleLowEffortFix(held);
   const counted = cause === 'failure' ? countStageFailure(settled, requireStage(workflow, target.onFail)) : settled;
-  const { note: _note, conflictFix: _fix, ...rest } = withoutReply(counted);
+  const { note: _note, conflictFix: _fix, ...rest } = withoutRunFeedback(withoutReply(counted));
 
   return {
     ...startLowEffortFix(rest, workflow, { target: target.onFail, cause }),
@@ -319,7 +323,7 @@ function loopBack(
     lastFailure,
     stage: target.onFail,
     status: 'ready',
-    pendingFeedback: input.failureContext,
+    failureFeedback: input.failureContext,
   };
 }
 
@@ -507,7 +511,7 @@ function isResumable(task: TaskState): boolean {
 }
 
 /** `The "pr" stage failed: <reason>`, a blank line, then the stored failure context. */
-function failureFeedback(failure: StageFailure): string {
+function resumedFailureText(failure: StageFailure): string {
   return `The "${failure.stage}" stage failed: ${failure.reason}\n\n${failure.context}`;
 }
 
@@ -522,11 +526,9 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
     return ignored(task);
   }
 
-  const {
-    pendingFeedback: _feedback,
-    heldFeedback: _held,
-    ...rest
-  } = withoutGateMarkers(withoutHeldSince(withoutBrainstorm(task)));
+  const { heldFeedback: _held, ...rest } = withoutRunFeedback(
+    withoutGateMarkers(withoutHeldSince(withoutBrainstorm(task)))
+  );
 
   return {
     task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now },
@@ -590,15 +592,14 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
   const {
     note: _note,
     lastFailure,
-    pendingFeedback: _feedback,
     conflictFix: _fix,
     noChanges,
     ...rest
-  } = withoutReply(settleLowEffortFix(withFreshAllowance(task, workflow)));
+  } = withoutRunFeedback(withoutReply(settleLowEffortFix(withFreshAllowance(task, workflow))));
 
   const ending = from === task.stage && noChanges !== undefined ? { noChanges } : {};
   const replied = from === task.stage && task.repliedStage !== undefined ? { repliedStage: task.repliedStage } : {};
-  const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
+  const feedback = lastFailure?.stage === task.stage ? { failureFeedback: resumedFailureText(lastFailure) } : {};
 
   const moved: TaskState = {
     ...rest,
@@ -637,7 +638,7 @@ function split(task: TaskState, input: { stage: string; tasks: readonly string[]
   if (!atGate(task, input.stage)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, heldFeedback: _held, ...rest } = withoutGateMarkers(withoutBrainstorm(task));
+  const { heldFeedback: _held, ...rest } = withoutRunFeedback(withoutGateMarkers(withoutBrainstorm(task)));
 
   return {
     task: { ...rest, status: 'split', note: `split into ${input.tasks.join(', ')}`, updatedAt: input.now },

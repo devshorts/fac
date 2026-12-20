@@ -1,6 +1,6 @@
 import type { TaskState } from '../../tasks/task-state.js';
 
-import { personaEntries, type Stage } from '../../config/schema.js';
+import { runsNoPersonas, type Stage } from '../../config/schema.js';
 import { joinTexts } from '../join-texts.js';
 
 /** Keeps the text for the next agent run, after any text held before. */
@@ -17,14 +17,23 @@ export function deliverHeldFeedback(task: TaskState): TaskState {
     : { ...rest, pendingFeedback: joinTexts([task.pendingFeedback, heldFeedback]) };
 }
 
-/** At a stage with no personas, moves pendingFeedback (unless it is lastFailure.context) into heldFeedback. */
+/** The feedback the next persona run reads: failureFeedback, then pendingFeedback. */
+export function runFeedback(task: Pick<TaskState, 'failureFeedback' | 'pendingFeedback'>): string | undefined {
+  return joinTexts([task.failureFeedback, task.pendingFeedback]);
+}
+
+/** Drops both pendingFeedback and failureFeedback. */
+export function withoutRunFeedback(task: TaskState): TaskState {
+  const { pendingFeedback: _feedback, failureFeedback: _failure, ...rest } = task;
+
+  return rest;
+}
+
+/** At a stage with no personas, moves pendingFeedback, a person's text, into heldFeedback; failureFeedback stays. */
 export function holdCommandStageFeedback(task: TaskState, stage: Stage): TaskState {
   const { pendingFeedback, ...rest } = task;
-  if (personaEntries(stage).length > 0 || pendingFeedback === undefined) {
-    return task;
-  }
 
-  return pendingFeedback === task.lastFailure?.context ? task : holdFeedback(rest, pendingFeedback);
+  return !runsNoPersonas(stage) || pendingFeedback === undefined ? task : holdFeedback(rest, pendingFeedback);
 }
 
 export function undeliveredFeedbackNote(text: string): string {

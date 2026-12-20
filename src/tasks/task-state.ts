@@ -292,8 +292,10 @@ const TaskStateFieldsSchema = z.strictObject({
     .optional(),
   /** File -> ContentId (git/git-service.ts) a person approved at a path hold; kept for the life of the task. Absent = none. */
   approvedFiles: z.record(z.string().min(1), z.string().min(1)).optional(),
-  /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
+  /** Text a person sent for the next run of the current stage (a reply at the gate, or messages held for the next run). */
   pendingFeedback: z.string().optional(),
+  /** Failure text fac wrote for the next run (a loop back, a retry, resume --from); never held, never noted at done. */
+  failureFeedback: z.string().optional(),
   /**
    * Text for the next persona run: sent with a resume, or held by a stage with no personas; joins pendingFeedback when
    * the next persona stage runs.

@@ -67,6 +67,13 @@ describe('RunRecordSchema', () => {
 });
 
 describe('TaskStateSchema', () => {
+  it('parses a state with and without failureFeedback', () => {
+    const task = EngineFixtures.task();
+
+    expect(TaskStateSchema.parse(task)).not.toHaveProperty('failureFeedback');
+    expect(TaskStateSchema.parse({ ...task, failureFeedback: 'ctx' })).toMatchObject({ failureFeedback: 'ctx' });
+  });
+
   it('strips approvedPaths and the file list of a path hold', () => {
     const task = {
       ...EngineFixtures.task({ status: 'awaiting_gate' }),

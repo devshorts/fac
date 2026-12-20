@@ -6,6 +6,7 @@ import { brainstormStopIndex } from '../../config/schema.js';
 import { isQueued, withoutHeldSince } from '../../tasks/task-state.js';
 import { stageIndex } from '../workflow/stage-lookup.js';
 import { stageSkipReason } from '../workflow/stage-skip.js';
+import { runFeedback } from './held-feedback.js';
 
 /** Feedback of the run that ends a brainstorm in which the person talked. Names no stage, persona or file. */
 export const BRAINSTORM_WRAP_UP =
@@ -21,9 +22,9 @@ export const BRAINSTORM_OPEN_WORK_WRAP_UP =
   'change, because files this run does not write count as missing. Then end with the same signals as a normal run of ' +
   'this stage.';
 
-/** BRAINSTORM_OPEN_WORK_WRAP_UP when next is 'run' or pendingFeedback is set, else BRAINSTORM_WRAP_UP. */
-export function brainstormWrapUp(task: Pick<TaskState, 'pendingFeedback'>, next: HoldNext): string {
-  return next === 'run' || task.pendingFeedback !== undefined ? BRAINSTORM_OPEN_WORK_WRAP_UP : BRAINSTORM_WRAP_UP;
+/** BRAINSTORM_OPEN_WORK_WRAP_UP when next is 'run' or runFeedback is set, else BRAINSTORM_WRAP_UP. */
+export function brainstormWrapUp(task: Pick<TaskState, 'failureFeedback' | 'pendingFeedback'>, next: HoldNext): string {
+  return next === 'run' || runFeedback(task) !== undefined ? BRAINSTORM_OPEN_WORK_WRAP_UP : BRAINSTORM_WRAP_UP;
 }
 
 export function withoutBrainstorm(task: TaskState): TaskState {

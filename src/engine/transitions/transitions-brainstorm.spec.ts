@@ -97,7 +97,7 @@ describe('a stage result in brainstorm mode', () => {
   });
 
   it('keeps the feedback of a send-back', () => {
-    expect(apply({ stage: 'review', brainstorm: {} }, FAIL).pendingFeedback).toBe('fix the bug');
+    expect(apply({ stage: 'review', brainstorm: {} }, FAIL).failureFeedback).toBe('fix the bug');
   });
 
   it.each<{ name: string; task: Partial<TaskState>; result: StageResult; status: string }>([

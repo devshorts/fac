@@ -48,7 +48,7 @@ import { SPLIT_FILE, splitGateNote } from '../../../tasks/split-proposal.js';
 import { joinTexts } from '../../join-texts.js';
 import { parseBlockedReason } from '../../signals/blocked-report.js';
 import { readSplitProposal } from '../../tasks/split/split-proposal-reader.js';
-import { deliverHeldFeedback } from '../../transitions/held-feedback.js';
+import { deliverHeldFeedback, runFeedback } from '../../transitions/held-feedback.js';
 import { isWaitingPass, type PassGate, passGateOf } from '../../transitions/transitions.js';
 import { stageFitsSize, stageSkipReason } from '../../workflow/stage-skip.js';
 import { parseRebaseConflict } from '../branches/rebase-conflict.js';
@@ -617,7 +617,7 @@ export class StageExecutor {
       result = await this.personaRun(stage, {
         ...run,
         revising: true,
-        feedback: joinTexts([run.revising ? record.state.pendingFeedback : undefined, read.reason]),
+        feedback: joinTexts([run.revising ? runFeedback(record.state) : undefined, read.reason]),
       });
 
       read = readSplitProposal(store, taskId);

@@ -460,9 +460,14 @@ export function personaEntries(stage: Stage): readonly PersonaEntry[] {
   return isPersonaStage(stage) ? [stage] : [];
 }
 
+/** A stage that runs no personas: a command, hook or action stage. */
+export function runsNoPersonas(stage: Stage): stage is Exclude<Stage, PersonaStage | PersonaGroupStage> {
+  return !isPersonaStage(stage) && !isPersonaGroupStage(stage);
+}
+
 /** The model a send-back to the stage runs on; 'default' for a stage that runs no persona. */
 export function fixModelOf(stage: Stage, cause: FixCause): FixModel {
-  if (!isPersonaStage(stage) && !isPersonaGroupStage(stage)) {
+  if (runsNoPersonas(stage)) {
     return 'default';
   }
   const { fixWith } = stage;
@@ -587,7 +592,7 @@ function isBrainstormStop(stage: Stage): boolean {
 /** Index of the stage with brainstormStop: true; else of the first persona or persona-group stage; else 0. */
 export function brainstormStopIndex({ stages }: { stages: readonly Stage[] }): number {
   const declared = stages.findIndex(isBrainstormStop);
-  const stop = declared < 0 ? stages.findIndex(stage => personaEntries(stage).length > 0) : declared;
+  const stop = declared < 0 ? stages.findIndex(stage => !runsNoPersonas(stage)) : declared;
 
   return Math.max(stop, 0);
 }
@@ -706,7 +711,7 @@ export const WorkflowSchema = z
       }
       const ref = stage.skipUnless?.stage;
       const referenced = ref === undefined ? undefined : seen.get(ref);
-      if (ref !== undefined && (referenced === undefined || personaEntries(referenced).length === 0)) {
+      if (ref !== undefined && (referenced === undefined || runsNoPersonas(referenced))) {
         ctx.addIssue({
           code: 'custom',
           path: ['stages', index, 'skipUnless', 'stage'],

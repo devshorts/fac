@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { brainstormStopIndex, isHookStage, WorkflowSchema } from './schema.js';
+import { brainstormStopIndex, isHookStage, runsNoPersonas, WorkflowSchema } from './schema.js';
 
 const fetch = { name: 'fetch', description: 'Fetch', run: 'true' };
 const plan = { name: 'plan', description: 'Plan', persona: 'planner' };
@@ -14,6 +14,16 @@ describe('brainstormStopIndex', () => {
     { name: 'the first stage when none runs a persona', stages: [fetch, { ...fetch, name: 'ship' }], index: 0 },
   ])('is $name', ({ stages, index }) => {
     expect(brainstormStopIndex(EngineFixtures.workflow({ stages }))).toBe(index);
+  });
+});
+
+describe('runsNoPersonas', () => {
+  it('holds for command, hook and action stages only', () => {
+    const hook = { name: 'checkpoint', description: 'Scope steps', hook: true };
+    const cleanup = { name: 'cleanup', description: 'Clean up', action: 'cleanup' };
+    const workflow = EngineFixtures.workflow({ stages: [fetch, plan, review, hook, cleanup] });
+
+    expect(workflow.stages.map(runsNoPersonas)).toEqual([true, false, false, true, true]);
   });
 });
 

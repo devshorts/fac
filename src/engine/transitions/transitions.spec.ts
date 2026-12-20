@@ -109,13 +109,13 @@ describe('applyStageResult', () => {
       name: 'first fail with onFail loops back with feedback',
       task: { stage: 'review' },
       result: { kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' },
-      expected: { stage: 'build', status: 'ready', loops: { review: 1 }, pendingFeedback: 'fix the bug' },
+      expected: { stage: 'build', status: 'ready', loops: { review: 1 }, failureFeedback: 'fix the bug' },
     },
     {
       name: 'fail reaching maxLoops still loops back',
       task: { stage: 'review', loops: { review: 1 } },
       result: { kind: 'fail', reason: 'verdict FAIL', failureContext: 'again' },
-      expected: { stage: 'build', status: 'ready', loops: { review: 2 }, pendingFeedback: 'again' },
+      expected: { stage: 'build', status: 'ready', loops: { review: 2 }, failureFeedback: 'again' },
     },
     {
       name: 'fail beyond maxLoops blocks',
@@ -144,7 +144,7 @@ describe('applyStageResult', () => {
         status: 'ready',
         loops: {},
         conflictLoops: { pr: 1 },
-        pendingFeedback: CONFLICT.failureContext,
+        failureFeedback: CONFLICT.failureContext,
       },
     },
     {
@@ -610,7 +610,7 @@ describe('applyInboxEvent resume --from', () => {
     expect(after.task.note).toBeUndefined();
     expect(after.task.lastFailure).toBeUndefined();
 
-    expect(after.task.pendingFeedback).toBe(
+    expect(after.task.failureFeedback).toBe(
       'The "pr" stage failed: command exited with code 1\n\nrebase conflict: shared.txt'
     );
   });
@@ -619,7 +619,7 @@ describe('applyInboxEvent resume --from', () => {
     const after = inbox(blockedAtPr(), { type: 'resume', from: 'pr', at: AT }).task;
 
     expect(after).toMatchObject({ stage: 'pr', status: 'ready', loops: { build: 1, review: 1, pr: 0 } });
-    expect(after.pendingFeedback).toContain('rebase conflict: shared.txt');
+    expect(after.failureFeedback).toContain('rebase conflict: shared.txt');
   });
 
   it('resume from build resets the conflict counters of the stages it re-enters', () => {

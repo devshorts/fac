@@ -211,7 +211,8 @@ describe('answers sent to a gate whose stage retries a failure', () => {
     const revised = applyInboxEvent({ task: waiting, workflow: retrying, event: answers, now: FIXTURE_NOW }).task;
     const retried = applyStageResult({ task: revised, workflow: retrying, result: FAIL, now: FIXTURE_NOW });
 
-    expect(retried).toMatchObject({ status: 'ready', stage: 'plan', pendingFeedback: 'fix the bug' });
+    expect(retried).toMatchObject({ status: 'ready', stage: 'plan', failureFeedback: 'fix the bug' });
+    expect(retried).not.toHaveProperty('pendingFeedback');
     expect(retried).not.toHaveProperty('repliedWithAnswers');
   });
 });

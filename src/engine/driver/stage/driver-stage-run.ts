@@ -6,9 +6,9 @@ import type { StageRunChannel } from '../personas/driver-run-channel.js';
 export interface StageRun {
   record: TaskRecord;
   channel: StageRunChannel;
-  /** A reply at the gate asked for this run: resume each persona of the latest round with pendingFeedback. */
+  /** A reply at the gate asked for this run: resume each persona of the latest round with runFeedback. */
   revising: boolean;
-  /** Replaces pendingFeedback as the run's feedback, for a retry that adds a problem to it. */
+  /** Replaces runFeedback as the run's feedback, for a retry that adds a problem to it. */
   feedback?: string;
   /** What the task touched when the stage started; empty for a stage that runs no persona or command. */
   touched: TouchedScopes;

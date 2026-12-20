@@ -79,7 +79,7 @@ describe('failures a stage escalates on', () => {
       stage: 'plan',
       status: 'ready',
       stageFailures: { plan: 1 },
-      pendingFeedback: 'no plan.md',
+      failureFeedback: 'no plan.md',
       lastFailure: { stage: 'plan' },
       cycles: 0,
     });

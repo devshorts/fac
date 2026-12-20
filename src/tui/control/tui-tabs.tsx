@@ -1,13 +1,5 @@
 import { Box, Text, useApp, useStdin, useWindowSize } from 'ink';
-import {
-  type ReactElement,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import type { KeyBindingSet } from '../key-binding-set.js';
 import type { ControlSession, ControlSessionState } from './control-session.js';
@@ -18,6 +10,7 @@ import { TerminalInputEnabledContext, useTerminalInput } from '../terminal/termi
 import { ControlPane, TAB_BAR_ROWS } from './control-pane.js';
 import { CONTROL_TAB_KEYS } from './control-tab-keys.js';
 import { controlScope, switchKeyBytes, tabKeyOutcome, type TuiTab } from './tab-keys.js';
+import { useControlSession } from './use-control-session.js';
 
 export interface TuiTabsProps {
   readonly session: ControlSession;
@@ -85,8 +78,7 @@ export function TuiTabs({ session, keyBindings, children }: TuiTabsProps): React
   const { stdin } = useStdin();
   const { rows } = useWindowSize();
   const [tab, setTab] = useState<TuiTab>('tasks');
-  const subscribe = useCallback((listener: () => void) => session.subscribe(listener), [session]);
-  useSyncExternalStore(subscribe, () => session.version);
+  useControlSession(session);
   const { state } = session;
   const forwarding = tab === 'control' && state.kind === 'running';
   const switchBytes = useMemo(() => switchKeyBytes(keyBindings), [keyBindings]);

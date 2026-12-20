@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { CliContext, CliIo } from './cli/cli-context.js';
 import type { FactoryAppApi, ResumeTarget } from './engine/engine-contracts.js';
+import type { PtySize } from './process/pty-launcher.js';
 import type { WebHost } from './web/web-host.js';
 
 import { writeFileUnder } from './cli/output/file-writer.js';
@@ -32,6 +33,9 @@ import { LinearTicketSource } from './tickets/linear-ticket-source.js';
 import { controlCommand } from './tui/control/control-session.js';
 import { launchTui } from './tui/launch-tui.js';
 import { webUiDir } from './web/web-server.js';
+
+const DEFAULT_WINDOW_COLUMNS = 80;
+const DEFAULT_WINDOW_ROWS = 24;
 
 const stdout = new ClosableOutput(process.stdout);
 
@@ -63,6 +67,13 @@ function readFile(file: string): string {
   } catch (error) {
     throw new FactoryError(`Could not read ${file}: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** The terminal window in cells, or 80x24 when stdout is not a terminal. */
+function stdoutWindowSize(): PtySize {
+  return process.stdout.isTTY
+    ? { columns: process.stdout.columns, rows: process.stdout.rows }
+    : { columns: DEFAULT_WINDOW_COLUMNS, rows: DEFAULT_WINDOW_ROWS };
 }
 
 /** Resolves on the first SIGINT or SIGTERM; the handlers replace Node's default exit so cleanup can run. */
@@ -129,6 +140,7 @@ function createContext(cwd: string): CliContext {
         control: {
           launcher: new NodePtyLauncher(),
           command: controlCommand(opened.config.workflow.tui.control, opened.paths.repoRoot, childEnvironment),
+          windowSize: stdoutWindowSize(),
         },
       }),
     runInteractive,

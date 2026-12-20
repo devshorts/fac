@@ -1,18 +1,18 @@
 import { render } from 'ink';
-import { onExit } from 'signal-exit';
 
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { PtyLauncher, PtySize } from '../process/pty-launcher.js';
 import type { DashboardHost } from '../web/web-dashboard.js';
+import type { ControlCommand } from './control/control-session.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { EditMode } from './line-editor.js';
 
 import { App } from './app.js';
-import { TAB_BAR_ROWS } from './control/control-pane.js';
-import { type ControlCommand, ControlSession } from './control/control-session.js';
+import { controlPaneSize, TAB_BAR_ROWS } from './control/control-pane.js';
 import { TuiTabs } from './control/tui-tabs.js';
+import { withControlSession } from './control/with-control-session.js';
 import { LayoutAgent } from './layout/agent/layout-agent.js';
 import { openLayoutFiles } from './layout/layout-files.js';
 import { SavedLayoutSource } from './layout/layout-source.js';
@@ -21,9 +21,6 @@ import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse
 import { withTuiDashboard } from './tui-dashboard.js';
 import { FileUiPreferences } from './ui-preferences.js';
 import { waitForExitOrStop } from './wait-for-exit-or-stop.js';
-
-const DEFAULT_COLUMNS = 80;
-const DEFAULT_ROWS = 24;
 
 /** What the command that opens the TUI decides. */
 export interface TuiLaunch {
@@ -46,13 +43,12 @@ export interface TuiOptions extends TuiLaunch {
   /** Home directory, shown as ~ in paths. */
   readonly home: string;
   /** The program of the control tab, started with the TUI and stopped with it. */
-  readonly control: { readonly launcher: PtyLauncher; readonly command: ControlCommand };
-}
-
-function controlSize(): PtySize {
-  const { columns, rows } = process.stdout.isTTY ? process.stdout : { columns: DEFAULT_COLUMNS, rows: DEFAULT_ROWS };
-
-  return { columns, rows: Math.max(1, rows - TAB_BAR_ROWS) };
+  readonly control: {
+    readonly launcher: PtyLauncher;
+    readonly command: ControlCommand;
+    /** The terminal window in cells at launch, before the tab bar is taken off. */
+    readonly windowSize: PtySize;
+  };
 }
 
 export function launchTui(app: FactoryAppApi, options: TuiOptions): Promise<void> {
@@ -77,40 +73,39 @@ async function renderTui(
   const layoutFiles = openLayoutFiles(options.userConfig);
   const layouts = new SavedLayoutSource(layoutFiles);
   const layoutChanges = new LayoutStore(layoutFiles);
-  const session = ControlSession.start({ ...options.control, size: controlSize() });
+  const { launcher, command, windowSize } = options.control;
 
-  const unregisterHangUp = onExit(() => {
-    session.hangUpNow();
-  });
+  await withControlSession(
+    { launcher, command, size: controlPaneSize(windowSize.columns, windowSize.rows) },
+    async session => {
+      try {
+        const instance = render(
+          <TuiTabs session={session} keyBindings={options.keyBindings}>
+            <App
+              app={app}
+              editor={options.editor}
+              linkOpener={options.linkOpener}
+              keyBindings={options.keyBindings}
+              editMode={options.editMode}
+              mouse={mouse}
+              startedFromQueue={options.startedFromQueue}
+              dashboardUrl={dashboardUrl}
+              home={options.home}
+              preferences={new FileUiPreferences(options.userConfig.uiPreferencesFile)}
+              layouts={layouts}
+              layoutChanges={layoutChanges}
+              layoutAgent={new LayoutAgent({ app, userConfig: options.userConfig })}
+              reservedRows={TAB_BAR_ROWS}
+            />
+          </TuiTabs>,
+          { alternateScreen: true, exitOnCtrlC: false }
+        );
 
-  try {
-    const instance = render(
-      <TuiTabs session={session} keyBindings={options.keyBindings}>
-        <App
-          app={app}
-          editor={options.editor}
-          linkOpener={options.linkOpener}
-          keyBindings={options.keyBindings}
-          editMode={options.editMode}
-          mouse={mouse}
-          startedFromQueue={options.startedFromQueue}
-          dashboardUrl={dashboardUrl}
-          home={options.home}
-          preferences={new FileUiPreferences(options.userConfig.uiPreferencesFile)}
-          layouts={layouts}
-          layoutChanges={layoutChanges}
-          layoutAgent={new LayoutAgent({ app, userConfig: options.userConfig })}
-          reservedRows={TAB_BAR_ROWS}
-        />
-      </TuiTabs>,
-      { alternateScreen: true, exitOnCtrlC: false }
-    );
-
-    await waitForExitOrStop(instance);
-  } finally {
-    mouse.setEnabled(false);
-    unregister();
-    await session.dispose();
-    unregisterHangUp();
-  }
+        await waitForExitOrStop(instance);
+      } finally {
+        mouse.setEnabled(false);
+        unregister();
+      }
+    }
+  );
 }

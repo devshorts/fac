@@ -1,12 +1,20 @@
 import { Box, Text, useWindowSize } from 'ink';
-import { type ReactElement, useCallback, useEffect, useSyncExternalStore } from 'react';
+import { type ReactElement, useEffect } from 'react';
 import stringWidth from 'string-width';
 
+import type { PtySize } from '../../process/pty-launcher.js';
 import type { ControlSession } from './control-session.js';
 import type { TerminalRun, TerminalScreen } from './terminal-screen.js';
 
+import { useControlSession } from './use-control-session.js';
+
 /** The rows under the control pane that the tab bar takes. */
 export const TAB_BAR_ROWS = 1;
+
+/** The pty size of the control pane in a window of columns x rows cells: rows less TAB_BAR_ROWS, each side >= 1. */
+export function controlPaneSize(columns: number, rows: number): PtySize {
+  return { columns: Math.max(1, columns), rows: Math.max(1, rows - TAB_BAR_ROWS) };
+}
 
 /** The runs of a row with the cursor cell split out and drawn inverse. */
 function withCursor(runs: readonly TerminalRun[], cursorX: number): readonly TerminalRun[] {
@@ -69,18 +77,17 @@ function RunText({ run }: { readonly run: TerminalRun }): ReactElement {
 /** The control session's screen, kept at the window size less the tab bar. */
 export function ControlPane({ session }: { readonly session: ControlSession }): ReactElement {
   const { columns, rows } = useWindowSize();
-  const subscribe = useCallback((listener: () => void) => session.subscribe(listener), [session]);
-  useSyncExternalStore(subscribe, () => session.version);
-  const height = Math.max(1, rows - TAB_BAR_ROWS);
+  useControlSession(session);
+  const size = controlPaneSize(columns, rows);
 
   useEffect(() => {
-    session.resize({ columns: Math.max(1, columns), rows: height });
-  }, [session, columns, height]);
+    session.resize({ columns: size.columns, rows: size.rows });
+  }, [session, size.columns, size.rows]);
 
   const screen = session.screen();
 
   return (
-    <Box flexDirection="column" height={height} overflow="hidden">
+    <Box flexDirection="column" height={size.rows} overflow="hidden">
       {screen.lines.map((_, y) => (
         <Text key={y} wrap="truncate">
           {rowRuns(screen, y).map((run, x) => (

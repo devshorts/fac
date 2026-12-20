@@ -1,13 +1,10 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { PtySize } from '../../process/pty-launcher.js';
-import type { TerminalScreen } from './terminal-screen.js';
 
-import { pollUntil } from '../../env/poll-until.js';
-import { systemEnv } from '../../env/runtime-env.js';
-import { systemTimerScheduler } from '../../env/timer-scheduler.js';
 import { NodePtyLauncher } from '../../process/node-pty-launcher.js';
 import { probePid } from '../../tasks/pid-lock-file.js';
+import { controlScreenText, waitForControlScreen } from '../../testing/control-screen.js';
 import { FakeControlCli } from '../../testing/fake-control-cli.js';
 import { ScriptedPtyLauncher } from '../../testing/scripted-pty-launcher.js';
 import { type ControlCommand, controlCommand, ControlSession } from './control-session.js';
@@ -29,7 +26,7 @@ class SessionHarness {
   }
 
   get text(): string {
-    return screenText(this.session.screen());
+    return controlScreenText(this.session.screen());
   }
 
   constructor(command: Partial<ControlCommand> = {}) {
@@ -46,7 +43,7 @@ class SessionHarness {
   }
 
   async waitFor(until: () => boolean, what: string): Promise<void> {
-    if (!(await waitUntil(until))) {
+    if (!(await waitForControlScreen(until))) {
       throw new Error(`timed out waiting for ${what}; screen:\n${this.text}`);
     }
   }
@@ -54,15 +51,6 @@ class SessionHarness {
   async waitForText(text: string): Promise<void> {
     await this.waitFor(() => this.text.includes(text), `"${text}" to appear`);
   }
-}
-
-function waitUntil(until: () => boolean): Promise<boolean> {
-  return pollUntil({ env: systemEnv, timers: systemTimerScheduler }, { until, everyMs: 20, timeoutMs: 10_000 });
-}
-
-/** Rows joined without separators, so text wrapped over rows stays contiguous. */
-function screenText(screen: TerminalScreen): string {
-  return screen.lines.map(runs => runs.map(run => run.text).join('')).join('');
 }
 
 describe('ControlSession', () => {
@@ -158,15 +146,15 @@ describe('ControlSession', () => {
 
     onTestFinished(() => session.dispose());
     launcher.child(0).exit(0);
-    const ended = await waitUntil(() => session.state.kind === 'ended');
+    const ended = await waitForControlScreen(() => session.state.kind === 'ended');
 
     session.restart();
     launcher.child(0).emit('MARKER');
     launcher.child(1).emit('fresh');
-    const fresh = await waitUntil(() => screenText(session.screen()).includes('fresh'));
+    const fresh = await waitForControlScreen(() => controlScreenText(session.screen()).includes('fresh'));
 
     expect([ended, fresh]).toEqual([true, true]);
-    expect(screenText(session.screen())).not.toContain('MARKER');
+    expect(controlScreenText(session.screen())).not.toContain('MARKER');
     expect(session.state).toEqual({ kind: 'running', pid: launcher.child(1).pid });
   });
 
@@ -222,7 +210,7 @@ describe('ControlSession', () => {
 
     launcher.child(0).killError = new Error('kill failed');
     launcher.child(0).exit(0);
-    await waitUntil(() => session.state.kind === 'ended');
+    await waitForControlScreen(() => session.state.kind === 'ended');
     session.restart();
 
     await expect(session.dispose()).resolves.toBeUndefined();

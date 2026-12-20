@@ -21,9 +21,9 @@ channel among parallel runs so each gets every message.
 
 ## After a run
 
-The `checks` folder holds what runs after a stage passes and before the task moves on: whether a "no changes"
-claim holds, whether the diff touches paths a person must approve, whether the planned size is over the cap, and
-which scopes the change touches.
+The `checks` folder holds the checks around a stage run. Before a stage runs, the path-rule check holds the stage
+when the diff touches paths a person has not approved, and the scope lookup picks the scopes the change touches.
+After a run, the driver confirms that a "no changes" claim holds and applies the size cap to the planned size.
 
 The `branches` folder keeps the task's branch current. An untouched branch moves to the newest base. A stacked branch
 follows the task below it, and moves to the base when that task is done. A command log that reports a rebase conflict

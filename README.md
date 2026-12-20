@@ -350,8 +350,8 @@ review: |
 ```
 
 - **`checks`** are shell commands that must pass. They run from the root of the checkout with the `FAC_*` variables, after
-  `vars.check`: the builder runs them before its final commit, and the merge stage runs them before it merges. A failure
-  names the scope. Set `vars.check` too; without it, the builder and the merge stage run the scope checks alone.
+  `vars.check`: the builder runs them before its final commit whenever the repo holds a scope file, and the merge stage
+  runs them on the branch merged with the current base before it merges. A failure names the scope. Set `vars.check` too; without it, the builder and the merge stage run the scope checks alone.
 - **`context`** lists files in the folder, relative to it, that every persona gets. Each must be UTF-8 text of at most
   64 KiB.
 - **`review`** holds notes or a checklist for this folder's reviewer. When a stage's persona entry sets `perScope`, each
@@ -375,8 +375,9 @@ review: |
   `permissions: full` stops every `fac` command until you fix the file.
 - **Permissions**: a persona with `permissions` other than `full` runs `vars.check` without the scope checks. The merge
   stage still runs them.
-- **Your own merge script**: if your `factory.yaml` holds an older copy of the merge stage, add
-  `eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"'` where it skips the checks because CI passed. CI does not know scope
+- **Your own merge script**: if your `factory.yaml` holds an older copy of the merge stage, run
+  `eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"'` where it skips the checks because CI passed, and after `vars.check`
+  unless `FAC_CHECK_RUNS_SCOPES` is `true`, which says that `FAC_VAR_CHECK` already runs it. CI does not know scope
   files.
 - **Owners**: fac does not ask folder owners for approval. Use CODEOWNERS and required reviews on GitHub, or
   [path rules](#path-rules) to approve changes to a folder yourself.

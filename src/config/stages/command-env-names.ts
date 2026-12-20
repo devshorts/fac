@@ -10,6 +10,7 @@ export const BUILTIN_ENV_NAMES = [
   'FAC_REPO_ROOT',
   'FAC_CLI',
   'FAC_SETUP',
+  'FAC_CHECK_RUNS_SCOPES',
 ] as const;
 export type BuiltinEnvName = (typeof BUILTIN_ENV_NAMES)[number];
 

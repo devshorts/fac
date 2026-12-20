@@ -7,8 +7,10 @@ import type { ShellRunResult } from '../process/process-launcher.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
 
-import { buildCommandEnv } from '../engine/driver/stage/command-env.js';
+import { TaskScopes } from '../engine/driver/checks/task-scopes.js';
+import { buildCommandEnv, runsScopeChecks } from '../engine/driver/stage/command-env.js';
 import { processEnvironment } from '../env/process.environment.js';
+import { CliGitService } from '../git/cli-git-service.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
@@ -37,8 +39,6 @@ export interface StageScriptValues {
   updateBranch?: string;
   /** vars.allowUnsignedCommits */
   allowUnsignedCommits?: string;
-  /** The task touches a scope with checks, so FAC_VAR_CHECK also runs them. */
-  hasScopes?: boolean;
   /** The task's branchMoved, seen as FAC_BRANCH_MOVED. */
   branchMoved?: boolean;
 }
@@ -216,13 +216,24 @@ export class StageScriptRepo {
     return this.runLogged(command, `${stage}-before-gate`);
   }
 
-  /** Runs the stage's `run` script from defaults/factory.yaml. The run log goes to a temp dir outside the repo. */
-  runStage(stage: ShippedCommandStage, values: StageScriptValues = {}): Promise<ShellRunResult> {
-    return this.runLogged(this.stageCommand(stage, values), stage);
+  /**
+   * Runs the stage's `run` script from defaults/factory.yaml. As the engine does, FAC_VAR_CHECK also runs the scope
+   * checks when the task touches a scope that needs them. The run log goes to a temp dir outside the repo.
+   */
+  async runStage(stage: ShippedCommandStage, values: StageScriptValues = {}): Promise<ShellRunResult> {
+    const touched = await new TaskScopes({
+      paths: this.repo.paths,
+      workflow: this.config.workflow,
+      git: new CliGitService(processEnvironment()),
+      store: this.store,
+      personas: this.config.personas,
+    }).touchedBy(this.task);
+
+    return this.runLogged(this.stageCommand(stage, values, runsScopeChecks({ kind: 'command' }, touched)), stage);
   }
 
   /** The stage's `run` script from defaults/factory.yaml with the engine's FAC_* environment and gh stubbed on PATH. */
-  stageCommand(stage: ShippedCommandStage, values: StageScriptValues = {}): StageCommand {
+  stageCommand(stage: ShippedCommandStage, values: StageScriptValues = {}, scopeChecks = false): StageCommand {
     const { workflow, ...config } = this.config;
 
     const {
@@ -233,7 +244,6 @@ export class StageScriptRepo {
       skipMergeChecks = workflow.vars.skipMergeChecks ?? '',
       updateBranch = workflow.vars.updateBranch ?? '',
       allowUnsignedCommits = workflow.vars.allowUnsignedCommits ?? '',
-      hasScopes = false,
       branchMoved = false,
     } = values;
 
@@ -255,7 +265,7 @@ export class StageScriptRepo {
       command: ShippedConfig.commandStage({ ...config, workflow }, stage).run,
       cwd: this.repo.root,
       env: {
-        ...buildCommandEnv({ task, workflow: configured, paths: this.repo.paths, cliArgv, hasScopes }),
+        ...buildCommandEnv({ task, workflow: configured, paths: this.repo.paths, cliArgv, scopeChecks }),
         PATH: this.gh.path(),
       },
     };

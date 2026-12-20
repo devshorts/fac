@@ -845,7 +845,7 @@ describe('shipped merge stage vars.updateBranch', () => {
     pushBranch();
     stage.repo.advanceOriginMain(OTHER_TASK);
 
-    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true, updateBranch: 'merge' });
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
 
     expect(result.exitCode).not.toBe(0);
     expect(result.tail.at(-1)).toBe(`scope ${folder}: check failed (exit 4): exit 4`);
@@ -887,7 +887,7 @@ describe('shipped merge stage and the checks of scopes', () => {
       message: 'other task',
     });
 
-    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true });
+    const result = await stage.runStage('merge', { check: CHECK_RUN });
 
     expect(result.exitCode).not.toBe(0);
     expect(checkRuns()).toBe(2);
@@ -902,7 +902,7 @@ describe('shipped merge stage and the checks of scopes', () => {
 
     stage.repo.advanceOriginMain({ files: ScopeFixture.files(FOLDER, { checks: ['false'] }), message: 'other task' });
 
-    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true });
+    const result = await stage.runStage('merge', { check: CHECK_RUN });
 
     expect(result.exitCode).not.toBe(0);
     expect(result.tail.filter(line => line === failureLine('false'))).toHaveLength(2);
@@ -915,7 +915,7 @@ describe('shipped merge stage and the checks of scopes', () => {
     stage.commitOnBranch({ files: CHANGE, message: 'task change' });
     stage.repo.advanceOriginMain({ files: ScopeFixture.files(FOLDER, { checks: ['true'] }), message: 'other task' });
 
-    const result = await stage.runStage('merge', { check: `${CHECK_RUN} && [ ! -e shared.txt ]`, hasScopes: true });
+    const result = await stage.runStage('merge', { check: `${CHECK_RUN} && [ ! -e shared.txt ]` });
 
     expect(result.exitCode).not.toBe(0);
     expect(checkRuns()).toBe(2);
@@ -927,7 +927,7 @@ describe('shipped merge stage and the checks of scopes', () => {
     const files = { ...CHANGE, ...ScopeFixture.files(FOLDER, { checks: ['exit 4'] }) };
     stage.commitOnBranch({ files, message: 'task change' });
 
-    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true });
+    const result = await stage.runStage('merge', { check: CHECK_RUN });
 
     expect(result.exitCode).toBe(1);
     expect(checkRuns()).toBe(0);
@@ -940,11 +940,37 @@ describe('shipped merge stage and the checks of scopes', () => {
     const files = { ...CHANGE, ...ScopeFixture.files(FOLDER, { checks: [CHECK_RUN] }) };
     stage.commitOnBranch({ files, message: 'task change' });
 
-    const result = await stage.runStage('merge', { hasScopes: true });
+    const result = await stage.runStage('merge');
 
     expect(result.exitCode).toBe(0);
     expect(checkRuns()).toBe(1);
     expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('runs the scope check once when FAC_VAR_CHECK already runs it', async () => {
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+    const files = { ...CHANGE, ...ScopeFixture.files(FOLDER, { checks: [CHECK_RUN] }) };
+    stage.commitOnBranch({ files, message: 'task change' });
+    stage.repo.advanceOriginMain({ files: { 'other.txt': 'other\n' }, message: 'other task' });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(1);
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('checks the scopes of the combination when vars.mergeCheck and vars.check are empty', async () => {
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+    stage.commitOnBranch({ files: CHANGE, message: 'task change' });
+    stage.repo.advanceOriginMain({ files: ScopeFixture.files(FOLDER, { checks: ['exit 4'] }), message: 'other task' });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail).toContain(`checking the scopes of ${BRANCH} merged with origin/main`);
+    expect(result.tail).toContain(failureLine('exit 4', 4));
+    expect(mergeCalls()).toEqual([]);
   });
 });
 

@@ -41,9 +41,11 @@ export interface TouchedScopes {
   scopes: readonly Scope[];
   /** Touched scopes with an invalid file that the task did not change; left out of `scopes`. */
   skipped: readonly SkippedScope[];
+  /** The checkout holds at least one scope file, touched or not. */
+  hasScopeFiles: boolean;
 }
 
-export const NO_SCOPES: TouchedScopes = { scopes: [], skipped: [] };
+export const NO_SCOPES: TouchedScopes = { scopes: [], skipped: [], hasScopeFiles: false };
 
 /** Works out which folders with a scope file a task touches. */
 export class TaskScopes {
@@ -71,6 +73,7 @@ export class TaskScopes {
     return {
       scopes: loaded.flatMap(({ scope }) => scope ?? []),
       skipped: loaded.flatMap(({ skipped }) => skipped ?? []),
+      hasScopeFiles: true,
     };
   }
 

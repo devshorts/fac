@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
 
 import type { RuntimeEnv } from '../../../env/runtime-env.js';
 import type { TimerScheduler } from '../../../env/timer-scheduler.js';
@@ -35,7 +34,6 @@ import {
   type Stage,
   type TrialChecksStage,
 } from '../../../config/schema.js';
-import { unreviewedScopeError } from '../../../config/scopes/scope-file.js';
 import { renderGateNote, usesPrNumber } from '../../../config/stages/gate-note.js';
 import { RunLogReader } from '../../../logs/run-log-reader.js';
 import { CheckTrialRunner } from '../../../onboard/check-trials.js';
@@ -56,13 +54,14 @@ import { stageFitsSize, stageSkipReason } from '../../workflow/stage-skip.js';
 import { parseRebaseConflict } from '../branches/rebase-conflict.js';
 import { NoChangeCheck } from '../checks/no-change-check.js';
 import { PathRuleCheck } from '../checks/path-rule-check.js';
+import { ScopeRecorder } from '../checks/scope-recorder.js';
 import { sizeCapNote } from '../checks/size-cap.js';
-import { needScopeChecks, NO_SCOPES, TaskScopes, type TouchedScopes } from '../checks/task-scopes.js';
+import { NO_SCOPES, TaskScopes } from '../checks/task-scopes.js';
 import { DriverLog } from '../driver-log.js';
 import { JudgedPersonaRuns, type JudgedRunInput } from '../personas/driver-judged-persona-runs.js';
 import { RunChannelFan } from '../personas/driver-run-channel-fan.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from '../personas/persona-results.js';
-import { buildCommandEnv } from './command-env.js';
+import { buildCommandEnv, runsScopeChecks } from './command-env.js';
 import { HookSteps } from './driver-hook-steps.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
 import { isSessionWarm } from './stage-session.js';
@@ -110,7 +109,7 @@ export class StageExecutor {
 
   private readonly pathRules: PathRuleCheck;
 
-  private readonly scopes: TaskScopes;
+  private readonly scopeRecorder: ScopeRecorder;
 
   private readonly turns: StageTurn;
 
@@ -119,7 +118,7 @@ export class StageExecutor {
 
     this.judgedRuns = new JudgedPersonaRuns({
       ...deps,
-      commandEnv: (task, hasScopes) => this.commandEnv(task, hasScopes),
+      commandEnv: (task, scopeChecks) => this.commandEnv(task, scopeChecks),
     });
 
     this.hookSteps = new HookSteps({
@@ -130,7 +129,12 @@ export class StageExecutor {
 
     this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
     this.pathRules = new PathRuleCheck({ ...deps, workflow: deps.config.workflow });
-    this.scopes = new TaskScopes({ ...deps, workflow: deps.config.workflow, personas: deps.config.personas });
+
+    this.scopeRecorder = new ScopeRecorder(
+      new TaskScopes({ ...deps, workflow: deps.config.workflow, personas: deps.config.personas }),
+      deps.config.workflow
+    );
+
     this.turns = new StageTurn(deps);
   }
 
@@ -150,7 +154,7 @@ export class StageExecutor {
         request.record.update(deliverHeldFeedback);
       }
 
-      const run: StageRun = { ...request, touched: await this.refreshScopes(stage, request.record) };
+      const run: StageRun = { ...request, touched: await this.scopeRecorder.refresh(stage, request.record) };
       const confirmed = await this.confirmNoChanges(run.record.state, await this.runStage(stage, run));
       const capped = this.withSizeCap({ stage, taskId: run.record.taskId, result: confirmed });
       const result = await this.withBeforeGate({ stage, result: capped }, run);
@@ -235,13 +239,13 @@ export class StageExecutor {
     };
   }
 
-  private commandEnv(task: TaskState, hasScopes: boolean): Record<string, string> {
+  private commandEnv(task: TaskState, scopeChecks: boolean): Record<string, string> {
     return buildCommandEnv({
       task,
       workflow: this.deps.config.workflow,
       paths: this.deps.paths,
       cliArgv: this.deps.cliArgv,
-      hasScopes,
+      scopeChecks,
     });
   }
 
@@ -396,27 +400,6 @@ export class StageExecutor {
     }
   }
 
-  /** Works out the scopes the task touches now and keeps their folders in its state. */
-  private async refreshScopes(stage: Stage, record: TaskRecord): Promise<TouchedScopes> {
-    const runsWork = isPersonaStage(stage) || isPersonaGroupStage(stage) || isCommandStage(stage) || isHookStage(stage);
-    if (!runsWork || record.state.kind !== 'change') {
-      return NO_SCOPES;
-    }
-
-    const touched = await this.scopes.touchedBy(record.state);
-    const unreviewed = unreviewedScopeError(this.deps.config.workflow, touched.scopes);
-    if (unreviewed !== undefined) {
-      throw unreviewed;
-    }
-
-    const folders = touched.scopes.map(scope => scope.folder);
-    if (!isDeepStrictEqual(folders, record.state.scopes ?? [])) {
-      record.update(task => withScopes(task, folders));
-    }
-
-    return touched;
-  }
-
   private removeWorktree(worktreePath: string): StageResult {
     if (!fs.existsSync(worktreePath)) {
       return { kind: 'pass' };
@@ -535,7 +518,7 @@ export class StageExecutor {
     const result = await this.deps.shell.run({
       command: input.command,
       cwd: this.deps.paths.absolute(task.worktree),
-      env: this.commandEnv(task, needScopeChecks(touched)),
+      env: this.commandEnv(task, runsScopeChecks({ kind: 'command' }, touched)),
       logPath: started.logPath,
       shouldStop: () => channel.control() === 'stop' || this.deps.env.now().getTime() >= deadline,
     });
@@ -678,7 +661,7 @@ export class StageExecutor {
       return result;
     }
 
-    const env = this.commandEnv(task, needScopeChecks(run.touched));
+    const env = this.commandEnv(task, runsScopeChecks({ kind: 'command' }, run.touched));
 
     const prNumber = usesPrNumber(stage.gateNote)
       ? await this.deps.pullRequests.numberFor({ branch: task.branch, cwd: this.deps.paths.repoRoot })
@@ -686,10 +669,6 @@ export class StageExecutor {
 
     return { ...result, stageNote: renderGateNote(stage.gateNote, { env, prNumber }) };
   }
-}
-
-function withScopes({ scopes: _before, ...task }: TaskState, folders: string[]): TaskState {
-  return folders.length === 0 ? task : { ...task, scopes: folders };
 }
 
 /** The task with `line` as its only turn-wait line, last in the note; without one when undefined. */

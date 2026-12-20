@@ -12,6 +12,7 @@ const { outer, inner, unrelated } = SCOPE_FOLDERS;
 
 const PLAN = { name: 'plan', description: 'Plan', persona: 'planner' };
 const BUILD = { name: 'build', description: 'Build', persona: 'builder' };
+const PRINT_CHECK = { name: 'print', description: 'Print', run: 'printf %s "$FAC_VAR_CHECK" > "$FAC_TASK_DIR/check"' };
 
 const PERSONAS: PersonaInput[] = [
   { name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] },
@@ -157,21 +158,69 @@ describe('the scopes of a task', () => {
     expect(scoped.facCalls(task)).toBe('check-scopes T-001\n');
   });
 
-  it('keeps FAC_VAR_CHECK when the touched scopes have no checks', async () => {
+  it('keeps FAC_VAR_CHECK in a command stage when the touched scopes have no checks', async () => {
     const scoped = new ScopedDriver({
       files: ScopeFixture.files(inner, { docs: { 'doc.md': 'facts\n' } }),
       check: 'true',
-      stages: [PLAN, BUILD],
+      stages: [PLAN, PRINT_CHECK],
+    });
+
+    const task = scoped.h.newTask();
+    scoped.plan(`${inner}/x.ts`);
+
+    const done = await scoped.h.drive(task.id);
+
+    expect(done.scopes).toEqual([inner]);
+    expect(scoped.h.taskFile(task.id, 'check')).toBe('true');
+  });
+
+  it('keeps check-scopes out of a command stage that touches no scope with checks', async () => {
+    const scoped = new ScopedDriver({
+      files: ScopeFixture.files(unrelated, { checks: ['make test'] }),
+      check: 'true',
+      stages: [PLAN, PRINT_CHECK],
+    });
+
+    const task = scoped.h.newTask();
+    scoped.plan('README.md');
+
+    const done = await scoped.h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(scoped.h.taskFile(task.id, 'check')).toBe('true');
+  });
+
+  it('gives the builder the scope command without a plan', async () => {
+    const scoped = new ScopedDriver({
+      files: ScopeFixture.files(inner, { checks: ['make test'] }),
+      check: 'true',
+      stages: [BUILD],
+    });
+
+    const task = scoped.h.newTask();
+    scoped.say();
+
+    const done = await scoped.h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(scoped.prompt(0)).toMatch(/FAC_VAR_CHECK=true && .* check-scopes T-001/);
+  });
+
+  it('gives a persona without full permissions vars.check alone', async () => {
+    const scoped = new ScopedDriver({
+      files: ScopeFixture.files(inner, { checks: ['make test'] }),
+      check: 'true',
+      stages: [PLAN, { name: 'review', description: 'Review', personas: [{ persona: 'reader' }] }],
     });
 
     const task = scoped.h.newTask();
     scoped.plan(`${inner}/x.ts`);
     scoped.say();
 
-    const done = await scoped.h.drive(task.id);
+    await scoped.h.drive(task.id);
 
-    expect(done.scopes).toEqual([inner]);
     expect(scoped.prompt(1)).toMatch(/FAC_VAR_CHECK=true$/m);
+    expect(scoped.prompt(1)).not.toContain('check-scopes');
   });
 
   it('gives a persona with permissions task-files the root check alone', async () => {

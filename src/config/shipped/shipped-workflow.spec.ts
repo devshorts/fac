@@ -34,6 +34,23 @@ function shippedFactoryYaml(): string {
   return fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
 }
 
+const MERGE_SCOPE_FUNCTIONS = [
+  'holds_scopes',
+  'check_scopes',
+  'trial_scope_checks',
+  'check_trial',
+  'check_combination',
+];
+
+/** The body of each shell function of the merge stage, by name. */
+function mergeFunctions(text: string): string[] {
+  return MERGE_SCOPE_FUNCTIONS.map(name => {
+    const start = text.indexOf(`        ${name}() {\n`);
+
+    return start === -1 ? '' : text.slice(start, text.indexOf('\n        }\n', start));
+  });
+}
+
 /** The comment above the first key. */
 function shippedHeader(): string {
   const text = shippedFactoryYaml();
@@ -311,5 +328,18 @@ describe('shipped workflow', () => {
 
   it('ships without pruneAfterDays, so fac keeps every done task', () => {
     expect(ShippedConfig.load().workflow.pruneAfterDays).toBeUndefined();
+  });
+
+  it('shares the scope logic of the merge stage with the repo config', () => {
+    const shipped = shippedFactoryYaml();
+    const own = fs.readFileSync(path.join(packageDefaultsDir(), '..', '.factory', 'factory.yaml'), 'utf8');
+
+    expect(mergeFunctions(shipped).every(body => body !== '')).toBe(true);
+    expect(mergeFunctions(own)).toEqual(mergeFunctions(shipped));
+
+    for (const text of [shipped, own]) {
+      expect(text).toContain('FAC_CHECK_RUNS_SCOPES');
+      expect(text).not.toContain('check-scopes $FAC_TASK_ID")');
+    }
   });
 });

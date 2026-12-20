@@ -103,7 +103,7 @@ export class HookSteps {
 
       return await this.deps.judgedRuns.run(
         { stage: group, entry: { persona: hookRun.persona }, round },
-        { ...run, touched: { scopes: hookRun.scopes, skipped: [] } }
+        { ...run, touched: { ...run.touched, scopes: hookRun.scopes, skipped: [] } }
       );
     } catch (error) {
       return { result: { kind: 'error', reason: (error as Error).message }, written: undefined };

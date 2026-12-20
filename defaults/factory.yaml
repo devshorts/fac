@@ -126,6 +126,8 @@
 # FAC_BASE_BRANCH is baseBranch, or the branch below for a task that is built on another task's branch.
 # FAC_BRANCH_MOVED is true when fac moved the branch to another base after the last stage with an agent passed, so
 # that stage has not seen the checks of the new head; otherwise it is empty.
+# FAC_CHECK_RUNS_SCOPES is true when FAC_VAR_CHECK ends with `check-scopes`, which runs the checks of the scopes
+# (folders with a .factory/scope.yaml) that the task touches; otherwise it is empty.
 #
 # gateNote (optional) replaces the task note while the task waits at this stage's gate.
 # Say what approving does. One line; ${FAC_*} placeholders take the values commands see,
@@ -384,8 +386,19 @@ stages:
           remove_trial
           git worktree add --quiet --detach "$trial" "$1" >&2
         }
+        # CI does not know scope files, so their checks run here. check-scopes prints nothing when no scope applies.
+        holds_scopes() {
+          [ -n "$(git -C "$1" ls-files -- ':(glob)*/**/.factory/scope.yaml')" ]
+        }
+        check_scopes() {
+          (cd "$1" && export FAC_WORKTREE="$1" && eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"') 2>&1
+        }
+        # A scope file that reached $base after the last rebase is in the trial, though fac left it out of FAC_VAR_CHECK.
+        trial_scope_checks() {
+          if [ "${FAC_CHECK_RUNS_SCOPES:-}" != true ] && holds_scopes "$trial"; then check_scopes "$trial"; fi
+        }
         check_trial() {
-          (cd "$trial" && export FAC_WORKTREE="$trial" && sh -c "$FAC_SETUP" && sh -c "${FAC_VAR_MERGE_CHECK:-}" && sh -c "${FAC_VAR_CHECK:-}") 2>&1
+          (cd "$trial" && export FAC_WORKTREE="$trial" && sh -c "$FAC_SETUP" && sh -c "${FAC_VAR_MERGE_CHECK:-}" && sh -c "${FAC_VAR_CHECK:-}") 2>&1 && trial_scope_checks
         }
         fail_conflict() {
           conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
@@ -425,13 +438,6 @@ stages:
           # Without --auto the wait below has read the final checks of this head.
           if [ -z "$auto_flag" ]; then [ "$checks_status" -eq 0 ]; else gh pr checks "$FAC_BRANCH" >&2; fi
         }
-        # CI does not know scope files, so their checks run here, where HEAD is $head. fac ends FAC_VAR_CHECK with
-        # this command when the task touches a scope that needs it.
-        check_scopes() {
-          case "${FAC_VAR_CHECK:-}" in
-            *" check-scopes $FAC_TASK_ID") eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"' >&2 || exit 1 ;;
-          esac
-        }
         trial_merge() {
           open_trial "$head"
           # The trial's commits are thrown away, so they need no signature.
@@ -468,27 +474,31 @@ stages:
         check_combination() {
           # Passing checks on a branch that contains the tip covered this combination; without CI nothing did.
           if git merge-base --is-ancestor "$tip" "$head" && checks_passed; then
-            check_scopes
+            if holds_scopes .; then check_scopes . >&2 || exit 1; fi
             return
           fi
           trial_merge
           if [ -n "${FAC_VAR_UPDATE_BRANCH:-}" ] && checks_passed; then
-            check_scopes
+            if holds_scopes "$trial"; then check_scopes "$trial" >&2 || exit 1; fi
             update_branch
             return
           fi
           if [ "${FAC_VAR_SKIP_MERGE_CHECKS:-}" = true ] && checks_passed; then
             echo "vars.skipMergeChecks is true and CI passed, so nothing checked $FAC_BRANCH together with $base beyond conflicts" >&2
-            check_scopes
+            if holds_scopes "$trial"; then check_scopes "$trial" >&2 || exit 1; fi
             return
           fi
           case "${FAC_VAR_MERGE_CHECK:-}${FAC_VAR_CHECK:-}" in
-            *[![:space:]]*)
-              echo "checking $FAC_BRANCH merged with $base ($short)" >&2
-              if ! check_trial >&2; then fail_check; fi
+            *[![:space:]]*) echo "checking $FAC_BRANCH merged with $base ($short)" >&2 ;;
+            *)
+              if ! holds_scopes "$trial"; then
+                echo "vars.mergeCheck and vars.check are empty, so nothing checked $FAC_BRANCH together with $base" >&2
+                return
+              fi
+              echo "checking the scopes of $FAC_BRANCH merged with $base" >&2
               ;;
-            *) echo "vars.mergeCheck and vars.check are empty, so nothing checked $FAC_BRANCH together with $base" >&2 ;;
           esac
+          if ! check_trial >&2; then fail_check; fi
         }
         auto_flag=''
         if [ "$FAC_VAR_AUTO_MERGE" = true ]; then auto_flag=--auto; fi

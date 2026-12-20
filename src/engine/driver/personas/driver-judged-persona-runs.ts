@@ -23,8 +23,8 @@ import { parseBlockedReason } from '../../signals/blocked-report.js';
 import { parseSignals } from '../../signals/signals.js';
 import { withSizeSignal } from '../../signals/task-sizing.js';
 import { findStage, flagsReadFrom } from '../../workflow/stage-lookup.js';
-import { needScopeChecks } from '../checks/task-scopes.js';
 import { type LimitHit, limitNote, limitText, taskLimitHit } from '../limits/run-limits.js';
+import { runsScopeChecks } from '../stage/command-env.js';
 import { RESUME_FAILURE_REASONS } from './held-messages.js';
 import { deliveryOf, keptOutputs, repeatedDelivery } from './kept-outputs.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
@@ -35,8 +35,8 @@ export interface JudgedPersonaRunDeps {
   store: TaskStore;
   git: Pick<GitService, 'isAncestor' | 'revParse'>;
   personaRuns: PersonaRuns;
-  /** The FAC_* variables of a task; hasScopes as for buildCommandEnv. */
-  commandEnv: (task: TaskState, hasScopes: boolean) => Record<string, string>;
+  /** The FAC_* variables of a task; scopeChecks as for buildCommandEnv. */
+  commandEnv: (task: TaskState, scopeChecks: boolean) => Record<string, string>;
 }
 
 export interface JudgedRunInput {
@@ -334,10 +334,9 @@ export class JudgedPersonaRuns {
   ): BuiltPrompt {
     const { persona, scopeReview, feedback } = input;
     const task = record.state;
-    // claude lets a persona with fewer permissions run exactly vars.check, so a longer command would be denied.
-    const hasScopes = persona.permissions === 'full' && needScopeChecks(touched);
+    const scopeChecks = runsScopeChecks({ kind: 'persona', permissions: persona.permissions }, touched);
     const prevHead = this.previousHead(task, stage.name, { persona: persona.name, scope: scopeReview?.folder });
-    const baseEnv = this.deps.commandEnv(task, hasScopes);
+    const baseEnv = this.deps.commandEnv(task, scopeChecks);
     const env = prevHead === undefined ? baseEnv : { ...baseEnv, FAC_PREV_HEAD: prevHead };
 
     return personaPrompt(this.deps, {

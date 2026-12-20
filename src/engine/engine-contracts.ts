@@ -276,7 +276,8 @@ export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly s
 
 /** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH (the branch below while
  * the task is stacked, else workflow.baseBranch), FAC_BASE_REF, FAC_BRANCH_MOVED ('true' while task.branchMoved, or ''),
- * FAC_WORKTREE, FAC_REPO_ROOT, FAC_CLI (cliArgv sh-quoted), FAC_SETUP (workflow.setup, or ''), plus
+ * FAC_WORKTREE, FAC_REPO_ROOT, FAC_CLI (cliArgv sh-quoted), FAC_SETUP (workflow.setup, or ''), FAC_CHECK_RUNS_SCOPES ('true' when FAC_VAR_CHECK ends with
+ * `fac check-scopes <id>`, or ''), plus
  * FAC_VAR_<UPPER_SNAKE> for each workflow var. All paths absolute. */
 export type BuildCommandEnv = (input: {
   task: TaskState;
@@ -284,8 +285,9 @@ export type BuildCommandEnv = (input: {
   paths: FactoryPaths;
   /** argv prefix that runs this fac, e.g. [process.execPath, cliPath]. Non-empty. */
   cliArgv: readonly string[];
-  /** FAC_VAR_CHECK also runs `fac check-scopes <id>`, after vars.check. Absent = false. */
-  hasScopes?: boolean;
+  /** FAC_VAR_CHECK also runs `fac check-scopes <id>`, after vars.check, and FAC_CHECK_RUNS_SCOPES is 'true'.
+   * Absent = false. */
+  scopeChecks?: boolean;
 }) => Record<string, string>;
 
 export interface NewTaskInput {

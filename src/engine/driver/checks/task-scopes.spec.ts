@@ -177,6 +177,19 @@ describe('TaskScopes', () => {
     expect(await scoped.folders({})).toEqual([]);
   });
 
+  it('says whether the checkout holds a scope file, touched or not', async () => {
+    const scoped = scopedTask(ScopeFixture.files(unrelated));
+    const bare = scopedTask({ '.factory/scope.yaml': '{}\n' });
+    scoped.commit('x.ts');
+    bare.commit('x.ts');
+
+    const touched = await scoped.touched();
+    const none = await bare.touched();
+
+    expect(touched).toMatchObject({ scopes: [], hasScopeFiles: true });
+    expect(none.hasScopeFiles).toBe(false);
+  });
+
   it('takes no scope before the plan is written', async () => {
     expect(await scopedTask().folders()).toEqual([]);
   });
@@ -221,6 +234,7 @@ describe('TaskScopes', () => {
     expect(await scoped.touched()).toEqual({
       scopes: [],
       skipped: [{ folder: unrelated, file: SCOPE_FILE_OF_UNRELATED, reason }],
+      hasScopeFiles: true,
     });
 
     scoped.commitFiles({

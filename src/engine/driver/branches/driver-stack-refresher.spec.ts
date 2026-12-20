@@ -1,8 +1,12 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { processEnvironment } from '../../../env/process.environment.js';
+import { CliGitService } from '../../../git/cli-git-service.js';
 import { BrokenGitSetup } from '../../../testing/broken-git-setup.js';
+import { FailingFetchGit } from '../../../testing/failing-fetch-git.js';
 import { StackedTasks } from '../../../testing/stacked-tasks.js';
+import { StackRefresher } from './driver-stack-refresher.js';
 
 function headAbove(stacked: StackedTasks): string {
   return stacked.h.worktreeGit(stacked.above, 'rev-parse', 'HEAD');
@@ -11,6 +15,14 @@ function headAbove(stacked: StackedTasks): string {
 /** Commits on the pushed branch above without the worktree knowing; returns the new remote head. */
 function editOnGitHub(stacked: StackedTasks, files: Record<string, string>): string {
   return stacked.h.repo.advanceOriginBranch(stacked.above.branch, { files, message: 'edit on GitHub' });
+}
+
+/** A refresher over the stack's repo whose fetch of `branch` throws `error`. */
+function refresherFailingFetchOf(stacked: StackedTasks, failing: { branch: string; error: Error }): StackRefresher {
+  const { app, env } = stacked.h;
+  const git = new FailingFetchGit(new CliGitService(processEnvironment()), failing);
+
+  return new StackRefresher({ paths: app.paths, config: app.config, git, env });
 }
 
 function expectNoRebaseInProgress(stacked: StackedTasks): void {
@@ -232,6 +244,19 @@ describe('StackRefresher while the branch below stands still', () => {
     expect(moved).toMatchObject({ baseRef: belowHead, stack: { taskId: below.id, landed: false } });
     expect(moved.branchMoved).toBe(true);
     expect(stacked.subjectsAbove(belowHead)).toEqual(['add page']);
+  });
+
+  it('passes a plain error from the fetch of the base branch to the caller after taking over the commits', async () => {
+    const stacked = await StackedTasks.create();
+    await stacked.buildAbove();
+    stacked.mergeBelowOnGitHub();
+    const rebased = stacked.rebaseAboveOnGitHub();
+    const refresher = refresherFailingFetchOf(stacked, { branch: 'main', error: new Error('git broke') });
+
+    const refresh = () => refresher.refresh(stacked.above, { kind: 'follow', below: stacked.below });
+
+    expect(refresh).toThrow(new Error('git broke'));
+    expect(headAbove(stacked)).toBe(rebased);
   });
 });
 

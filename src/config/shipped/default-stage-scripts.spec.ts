@@ -678,6 +678,197 @@ describe('shipped merge stage check', () => {
   });
 });
 
+describe('shipped merge stage vars.updateBranch', () => {
+  const OTHER_TASK = { files: { 'other.txt': 'other\n' }, message: 'other task' };
+  const UPDATE_CALL = `pr update-branch ${BRANCH}`;
+
+  function pushBranch(): void {
+    stage.repo.git('push', '-q', 'origin', BRANCH);
+    stage.gh.update({ prNumber: 7, squashMerges: true });
+    stage.gh.skipSleeps();
+  }
+
+  function updateCalls(): string[] {
+    return stage.gh.calls().filter(call => call.startsWith(UPDATE_CALL));
+  }
+
+  function originBranchHead(): string {
+    return stage.repo.originGit('rev-parse', BRANCH);
+  }
+
+  function mergeCallOf(sha: string): string {
+    return `pr merge ${BRANCH} --squash --match-head-commit ${sha}`;
+  }
+
+  it('merges the updated head after GitHub updates the branch', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(0);
+    expect(updateCalls()).toEqual([UPDATE_CALL]);
+    expect(originBranchHead()).not.toBe(stage.head());
+    expect(mergeCalls()).toEqual([mergeCallOf(originBranchHead())]);
+    expect(stage.repo.originGit('ls-tree', '--name-only', 'main')).toContain('other.txt');
+    expect(stage.repo.originGit('ls-tree', '--name-only', 'main')).toContain('feature.txt');
+  });
+
+  it('passes --rebase when vars.updateBranch is rebase', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'rebase' });
+
+    expect(result.exitCode).toBe(0);
+    expect(updateCalls()).toEqual([`${UPDATE_CALL} --rebase`]);
+  });
+
+  it('fails at once on an unknown value', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'squash' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail).toContain("vars.updateBranch must be empty, merge or rebase, not 'squash'");
+    expect(updateCalls()).toEqual([]);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('waits for pending checks on the updated head', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+    stage.gh.onUpdateBranch('echo 2 > "$dir/pending-checks"');
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).toBe(0);
+    const calls = stage.gh.calls();
+    const lastChecks = calls.findLastIndex(call => call.startsWith(ALL_CHECKS_CALL));
+    expect(calls.findIndex(call => call.startsWith('pr merge'))).toBeGreaterThan(lastChecks);
+    expect(calls.indexOf(UPDATE_CALL)).toBeLessThan(lastChecks);
+  });
+
+  it('does not merge when a check of the updated head fails', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    stage.gh.onUpdateBranch(
+      'printf "unit\\tfail\\t3m\\thttps://example.invalid/run/2\\n" > "$dir/required-checks"; echo 1 > "$dir/required-checks-exit"'
+    );
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain(`a check of ${BRANCH} failed`);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('does not merge when the checks of the updated head stay pending', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+    stage.gh.onUpdateBranch('echo 300 > "$dir/pending-checks"');
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain('were still pending after 60 minutes');
+    expect(mergeCalls()).toEqual([]);
+  }, 30_000);
+
+  it('returns a conflict found by the update to build with its files', async () => {
+    stage.commitOnBranch({
+      files: { 'shared.txt': 'task change\n', 'notes.md': 'task note\n' },
+      message: 'task change',
+    });
+
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    stage.repo.originGit('branch', 'next', 'main');
+
+    stage.repo.advanceOriginBranch('next', {
+      files: { 'shared.txt': 'main change\n', 'notes.md': 'main note\n' },
+      message: 'conflicting task',
+    });
+
+    stage.gh.onUpdateBranch('git fetch -q origin next && git push -q origin FETCH_HEAD:refs/heads/main');
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(updateCalls()).toEqual([UPDATE_CALL]);
+    expect(parseRebaseConflict(result.tail)?.files).toEqual(['notes.md', 'shared.txt']);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('fails with the gh output when the update fails without a conflict', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+    stage.gh.onUpdateBranch('echo "permission denied" >&2; exit 1');
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail).toContain('permission denied');
+    expect(result.tail).toContain('gh pr update-branch failed without conflicts; see the output above');
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('checks locally when no CI checks are reported', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.gh.update({ prNumber: 7, squashMerges: true, checks: 'none' });
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(1);
+    expect(updateCalls()).toEqual([]);
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('still runs the scope check before the update', async () => {
+    const folder = SCOPE_FOLDERS.inner;
+    const files = { [`${folder}/x.txt`]: 'x\n', ...ScopeFixture.files(folder, { checks: ['exit 4'] }) };
+    stage.commitOnBranch({ files, message: 'task change' });
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true, updateBranch: 'merge' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.at(-1)).toBe(`scope ${folder}: check failed (exit 4): exit 4`);
+    expect(updateCalls()).toEqual([]);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('updates again when the base moves after the update', async () => {
+    commitCleanChanges();
+    pushBranch();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+    const moved = path.join(stage.gh.binDir, 'moved');
+    stage.gh.onSleep(`[ -e "${moved}" ] || { touch "${moved}" && git fetch -q origin main && ${PUSH_EMPTY_COMMIT}; }`);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, updateBranch: 'merge' });
+
+    expect(result.exitCode).toBe(0);
+    expect(updateCalls()).toEqual([UPDATE_CALL, UPDATE_CALL]);
+    expect(mergeCalls()).toEqual([mergeCallOf(originBranchHead())]);
+    expect(stage.repo.originGit('log', '--format=%s', 'main')).toContain('moved');
+  });
+});
+
 describe('shipped merge stage and the checks of scopes', () => {
   const FOLDER = SCOPE_FOLDERS.inner;
   const CHANGE = { [`${FOLDER}/x.txt`]: 'x\n' };

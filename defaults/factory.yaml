@@ -197,6 +197,11 @@ vars:
   # 'true' makes the merge stage skip mergeCheck and check when CI passed and the base moved after it; it still stops
   # on a conflict and runs the checks of scopes. Leave empty to check the branch merged with the moved base.
   skipMergeChecks: ''
+  # 'merge' or 'rebase' makes the merge stage, when CI passed and the base moved after it, ask GitHub to update the pull
+  # request branch (gh pr update-branch, with --rebase for 'rebase') and wait for the checks of the new head in place of
+  # running mergeCheck and check locally. Conflicts and the checks of scopes are still found locally, and a pull request
+  # without CI checks is still checked locally. Leave empty to check the branch merged with the moved base here.
+  updateBranch: ''
   # 'true' makes the merge stage queue the merge with `gh pr merge --auto` and wait until GitHub merges
   # it, so a pull request merges as soon as its required checks pass. Leave empty to merge at once.
   autoMerge: ''
@@ -343,7 +348,7 @@ stages:
     gateNote: 'The ci-shepherd passed (see ci.md). Approving merges PR #${FAC_PR_NUMBER}, based on ${FAC_BASE_BRANCH}, once the tasks it waits for are done, and deploys it.'
 
   - name: merge
-    description: Once you approve it at the ci gate (and the path rules' approval, when the pull request changes a listed path), run vars.mergeCheck and vars.check on the branch merged with the current base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
+    description: Once you approve it at the ci gate (and the path rules' approval, when the pull request changes a listed path), run vars.mergeCheck and vars.check on the branch merged with the current base branch (or, with vars.updateBranch, have GitHub update the branch and wait for CI), then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
     # The merge approval is the ci stage's gate above; a gate here would wait only after merging.
     # To merge automatically, set the ci stage's `gate: auto` and delete its gateByRisk line.
     waitForDependencies: true
@@ -427,12 +432,7 @@ stages:
             *" check-scopes $FAC_TASK_ID") eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"' >&2 || exit 1 ;;
           esac
         }
-        check_combination() {
-          # Passing checks on a branch that contains the tip covered this combination; without CI nothing did.
-          if git merge-base --is-ancestor "$tip" "$head" && checks_passed; then
-            check_scopes
-            return
-          fi
+        trial_merge() {
           open_trial "$head"
           # The trial's commits are thrown away, so they need no signature.
           if ! rebase_trial; then fail_conflict "git rebase onto $base"; fi
@@ -440,6 +440,42 @@ stages:
           git -C "$trial" checkout --quiet --detach "$tip" >&2
           if ! git -C "$trial" merge --no-ff --quiet --no-edit --no-verify --no-gpg-sign "$head" >&2; then
             fail_conflict "git merge with $base"
+          fi
+        }
+        # GitHub merges the moved base into the pull request, so CI checks the combination and $head becomes its new head.
+        update_branch() {
+          if [ "$updates" -ge 3 ]; then
+            echo "BLOCKED: $base kept moving while GitHub updated $FAC_BRANCH" >&2
+            exit 1
+          fi
+          updates=$((updates + 1))
+          echo "asking GitHub to update $FAC_BRANCH with $base ($short) and waiting for the checks of its new head" >&2
+          if ! update_output="$(gh pr update-branch "$FAC_BRANCH" $update_flag 2>&1)"; then
+            printf '%s\n' "$update_output" >&2
+            # GitHub updates with the tip it has now, which may be newer than the one checked above.
+            git fetch origin "$FAC_BASE_BRANCH" >&2
+            tip="$(git rev-parse "$base")"
+            short="$(git rev-parse --short "$tip")"
+            trial_merge
+            echo "gh pr update-branch failed without conflicts; see the output above" >&2
+            exit 1
+          fi
+          head="$(gh pr view "$FAC_BRANCH" --json headRefOid --jq .headRefOid)"
+          git fetch origin "$head" >&2
+          recheck=true
+          wait_for_direct_checks
+        }
+        check_combination() {
+          # Passing checks on a branch that contains the tip covered this combination; without CI nothing did.
+          if git merge-base --is-ancestor "$tip" "$head" && checks_passed; then
+            check_scopes
+            return
+          fi
+          trial_merge
+          if [ -n "${FAC_VAR_UPDATE_BRANCH:-}" ] && checks_passed; then
+            check_scopes
+            update_branch
+            return
           fi
           if [ "${FAC_VAR_SKIP_MERGE_CHECKS:-}" = true ] && checks_passed; then
             echo "vars.skipMergeChecks is true and CI passed, so nothing checked $FAC_BRANCH together with $base beyond conflicts" >&2
@@ -456,6 +492,16 @@ stages:
         }
         auto_flag=''
         if [ "$FAC_VAR_AUTO_MERGE" = true ]; then auto_flag=--auto; fi
+        update_flag=''
+        updates=0
+        case "${FAC_VAR_UPDATE_BRANCH:-}" in
+          '' | merge) ;;
+          rebase) update_flag=--rebase ;;
+          *)
+            echo "vars.updateBranch must be empty, merge or rebase, not '$FAC_VAR_UPDATE_BRANCH'" >&2
+            exit 1
+            ;;
+        esac
         # A stage that fails must not leave GitHub free to merge the pull request behind fac's back.
         armed=''
         merge_stack() {

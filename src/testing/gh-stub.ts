@@ -7,7 +7,7 @@ import { shellQuoteWords } from '../process/shell-quote.js';
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
-  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prBase> <prHeadOid>" when asked for headRefOid, or "<prState> <url>" when asked for url, and exits 0; otherwise it reports no PR as gh does and exits 1. */
+  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prBase> <prHeadOid>" when asked for headRefOid among other fields, or the head of the branch on origin when asked for headRefOid alone, or "<prState> <url>" when asked for url, and exits 0; otherwise it reports no PR as gh does and exits 1. */
   prNumber?: number;
   /** PR number by branch, for `pr view` of either; a branch without one gets prNumber. */
   prNumbers?: Record<string, number>;
@@ -75,6 +75,11 @@ const NO_CHECKS_FILE = 'no-checks';
 /** While this file sits next to the stub, `pr merge --auto` fails as GitHub does when the PR can merge at once. */
 const CLEAN_STATUS_FILE = 'clean-status';
 
+/** A script that `pr update-branch` sources before it updates the branch. */
+const UPDATE_BRANCH_HOOK_FILE = 'update-branch-hook';
+
+const UPDATE_CONFLICT = 'GraphQL: merge conflict between base and head (updatePullRequestBranch)';
+
 const CLEAN_STATUS = 'GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)';
 
 const BASE_BRANCH_MODIFIED = 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)';
@@ -92,7 +97,7 @@ function prViewScript(options: GhStubOptions): string {
 ${prNumberCases(options)}
   esac
   case " $* " in *" body "*) printf '%s\\n' ${shellQuoteWords([prBody])}; exit 0 ;; *" baseRefName "*) echo "${prBase}"; exit 0 ;; esac
-  case " $* " in *number,baseRefName*) echo "$number ${prBase}" ;; *headRefOid*) echo "${prState} ${prBase} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/$number" ;; *) echo "$number ${prState}" ;; esac`;
+  case " $* " in *number,baseRefName*) echo "$number ${prBase}" ;; *" headRefOid "*) git ls-remote origin "refs/heads/$3" | cut -f 1 ;; *headRefOid*) echo "${prState} ${prBase} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/$number" ;; *) echo "$number ${prState}" ;; esac`;
 }
 
 /** Shell cases that set `number` for the branch in $3, or report that it has no pull request. */
@@ -116,6 +121,14 @@ const SQUASH_MERGE = `
     tree="$(git merge-tree --write-tree origin/main "$6")" || exit 1
     commit="$(git commit-tree "$tree" -p origin/main -m "merge $3")" || exit 1
     git push -q origin "$commit:refs/heads/main" || exit 1`;
+
+/** Runs in the caller's checkout as `pr update-branch <branch> [--rebase]`: merges origin's main into the branch on origin. */
+const UPDATE_BRANCH = `
+    [ ! -e "$dir/${UPDATE_BRANCH_HOOK_FILE}" ] || . "$dir/${UPDATE_BRANCH_HOOK_FILE}"
+    git fetch -q origin || exit 1
+    if ! tree="$(git merge-tree --write-tree origin/main "origin/$3")"; then echo "${UPDATE_CONFLICT}" >&2; exit 1; fi
+    commit="$(git commit-tree "$tree" -p "origin/$3" -p origin/main -m "Merge main into $3")" || exit 1
+    git push -q origin "$commit:refs/heads/$3" || exit 1`;
 
 const PR_CHECKS = {
   error: 'echo "HTTP 502: Bad Gateway" >&2; exit 1',
@@ -224,6 +237,7 @@ case "$1 $2" in
     ${options.stackMergeResult === undefined ? '' : 'echo "GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API." >&2; exit 1'}
     ${options.squashMerges === true ? SQUASH_MERGE : ''}
     ;;
+  "pr update-branch") ${UPDATE_BRANCH} ;;
   "pr close") ${prClose} ;;
   "pr edit") ${prEdit} ;;
   "stack link") ${stackLink} ;;
@@ -234,7 +248,7 @@ exit 0
 
 /**
  * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
- * answers `pr view`, `pr checks`, `pr merge`, `pr close`, `pr edit` and `stack link` per GhStubOptions.
+ * answers `pr view`, `pr checks`, `pr merge`, `pr update-branch`, `pr close`, `pr edit` and `stack link` per GhStubOptions.
  */
 export class GhStub extends RecordingProgramStub {
   static create(options: GhStubOptions = {}): GhStub {
@@ -293,6 +307,14 @@ export class GhStub extends RecordingProgramStub {
     const sleep = path.join(this.binDir, 'sleep');
     fs.writeFileSync(sleep, `#!/bin/sh\n${command}\n`);
     fs.chmodSync(sleep, 0o755);
+  }
+
+  /**
+   * Runs `command` in the caller's checkout, with $dir set to the stub dir, at the start of each `pr update-branch`, e.g.
+   * to move origin's main or set the checks of the new head; its `exit` ends the gh call.
+   */
+  onUpdateBranch(command: string): void {
+    fs.writeFileSync(path.join(this.binDir, UPDATE_BRANCH_HOOK_FILE), `${command}\n`);
   }
 
   /** Makes the next `count` calls of `pr checks` report a pending check, before their usual answer. */

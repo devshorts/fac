@@ -161,7 +161,9 @@ itself under one lock for all tasks.
   run it, so have CI run the same checks on the pull request. The merge stage runs `setup`, `vars.mergeCheck` (a quick check, optional) and `vars.check`
   again on the branch merged with the current base branch, unless the base has not moved and CI passed. Leave
   both vars empty and nothing checks that combination; set `vars.skipMergeChecks: 'true'` to check it only for
-  conflicts and leave the rest to CI. `exclusive: true` on a command stage lets one task
+  conflicts and leave the rest to CI. Set `vars.updateBranch` to `merge` or `rebase` to have GitHub update the pull
+  request branch with the moved base (`gh pr update-branch`) and merge once CI passes on the new head; conflicts, the
+  checks of scopes and a pull request without CI are still checked locally. `exclusive: true` on a command stage lets one task
   at a time run it. A stage that waits for its `exclusive` turn counts as running, so brainstorm mode takes effect
   after it; `fac pause` stops it sooner. Claude
   agents start without your skills, MCP servers and subagents, which saves tokens on every run; set
